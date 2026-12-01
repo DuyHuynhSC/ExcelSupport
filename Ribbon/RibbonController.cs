@@ -1237,6 +1237,11 @@ namespace ExcelSupport.Ribbon
             Views.ProjectProfileSettingsDialog.ShowWindow(AddInEvents.MainViewModel?.IsDarkTheme ?? false);
         }
 
+        public void OnSearchRedmineQa(IRibbonControl control)
+        {
+            SpecLauncherCommands.SearchRedmineQa();
+        }
+
         public void OnApplyDefaultJapanesePreset(IRibbonControl control)
         {
             try

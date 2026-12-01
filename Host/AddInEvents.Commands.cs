@@ -200,6 +200,55 @@ namespace ExcelSupport
             }
         }
 
+        [ExcelCommand(ShortCut = "^+R", Name = "SearchRedmineQaCommand")]
+        public static void SearchRedmineQa()
+        {
+            try
+            {
+                var profile = ProjectProfileManager.GetActiveProfile();
+                if (profile == null)
+                {
+                    System.Windows.MessageBox.Show(
+                        LocalizationService.Get("SpecLauncher_NoProfileMsg"),
+                        LocalizationService.Get("Common_Notice", "Thông Báo"),
+                        System.Windows.MessageBoxButton.OK,
+                        System.Windows.MessageBoxImage.Warning);
+                    return;
+                }
+
+                if (!profile.RedmineConnection.IsConfigured)
+                {
+                    System.Windows.MessageBox.Show(
+                        LocalizationService.Get("Redmine_MsgNotConfiguredProfile", profile.Name),
+                        LocalizationService.Get("Common_Notice", "Thông Báo"),
+                        System.Windows.MessageBoxButton.OK,
+                        System.Windows.MessageBoxImage.Warning);
+                    return;
+                }
+
+                var app = AddInEvents.Instance?.ExcelAppInstance ?? (ExcelApp)ExcelDnaUtil.Application;
+                string keyword = RedmineService.ExtractActiveCellKeyword(app);
+                if (string.IsNullOrWhiteSpace(keyword))
+                {
+                    System.Windows.MessageBox.Show(
+                        LocalizationService.Get("Redmine_MsgEmptySelection"),
+                        LocalizationService.Get("Common_Notice", "Thông Báo"),
+                        System.Windows.MessageBoxButton.OK,
+                        System.Windows.MessageBoxImage.Warning);
+                    return;
+                }
+
+                RedmineQaSummaryDialog.ShowWindow(
+                    profile,
+                    keyword,
+                    AddInEvents.MainViewModel?.IsDarkTheme ?? false);
+            }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show(ex.Message, "Thông Báo", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+            }
+        }
+
         [ExcelCommand(ShortCut = "^+K", Name = "SqlScriptGeneratorCommand")]
         public static void OpenSqlScriptGenerator()
         {

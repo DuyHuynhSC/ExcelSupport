@@ -279,6 +279,7 @@ namespace ExcelSupport.Services
                     }
                     p.IsActive = (p.Id == config.ActiveProfileId);
                     p.DatabaseConnection.IsDefault = (p.Id == config.ActiveProfileId);
+                    p.RedmineConnection ??= new RedmineConnectionConfig();
                 }
             }
 

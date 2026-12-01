@@ -937,6 +937,116 @@
                             </StackPanel>
                         </ScrollViewer>
                     </TabItem>
+
+                    <!-- SUB-TAB 3: REDMINE -->
+                    <TabItem Header="{loc:Loc Redmine_TabHeader}" Style="{StaticResource SubTabItemStyle}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,8,6,0">
+                            <StackPanel>
+                                <!-- Thông tin kết nối Redmine -->
+                                <Border CornerRadius="6" Padding="12" Margin="0,0,0,10" BorderThickness="1">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="#F8FAFC"/>
+                                            <Setter Property="BorderBrush" Value="#E2E8F0"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsDarkTheme, ElementName=RootProfileSettingsControl}" Value="True">
+                                                    <Setter Property="Background" Value="#0F172A"/>
+                                                    <Setter Property="BorderBrush" Value="#334155"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <StackPanel>
+                                        <TextBlock Text="{loc:Loc Redmine_ConnGroupTitle}" FontWeight="Bold" FontSize="12" Margin="0,0,0,8">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="#2563EB"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsDarkTheme, ElementName=RootProfileSettingsControl}" Value="True">
+                                                            <Setter Property="Foreground" Value="#60A5FA"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+
+                                        <TextBlock Text="{loc:Loc Redmine_BaseUrl}" FontWeight="SemiBold" FontSize="11.5" Margin="0,0,0,4"/>
+                                        <TextBox x:Name="txtRedmineBaseUrl" Style="{StaticResource ProfInputStyle}" Height="32" Margin="0,0,0,8" LostFocus="TxtRedmineBaseUrl_LostFocus"/>
+
+                                        <TextBlock Text="{loc:Loc Redmine_ProjectId}" FontWeight="SemiBold" FontSize="11.5" Margin="0,0,0,4"/>
+                                        <TextBox x:Name="txtRedmineProjectId" Style="{StaticResource ProfInputStyle}" Height="32" Margin="0,0,0,8"/>
+
+                                        <TextBlock Text="{loc:Loc Redmine_ApiKey}" FontWeight="SemiBold" FontSize="11.5" Margin="0,0,0,4"/>
+                                        <TextBox x:Name="txtRedmineApiKey" Style="{StaticResource ProfInputStyle}" Height="32" Margin="0,0,0,4"/>
+                                        <TextBlock Text="{loc:Loc Redmine_ApiKeyHint}" FontSize="10.5" TextWrapping="Wrap">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="#64748B"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsDarkTheme, ElementName=RootProfileSettingsControl}" Value="True">
+                                                            <Setter Property="Foreground" Value="#94A3B8"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Cấu hình bộ lọc Q&A mặc định -->
+                                <Border CornerRadius="6" Padding="12" Margin="0,0,0,10" BorderThickness="1">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="#F8FAFC"/>
+                                            <Setter Property="BorderBrush" Value="#E2E8F0"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsDarkTheme, ElementName=RootProfileSettingsControl}" Value="True">
+                                                    <Setter Property="Background" Value="#0F172A"/>
+                                                    <Setter Property="BorderBrush" Value="#334155"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <StackPanel>
+                                        <TextBlock Text="{loc:Loc Redmine_FilterGroupTitle}" FontWeight="Bold" FontSize="12" Margin="0,0,0,8">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="#2563EB"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsDarkTheme, ElementName=RootProfileSettingsControl}" Value="True">
+                                                            <Setter Property="Foreground" Value="#60A5FA"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="12"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="{loc:Loc Redmine_TrackerName}" FontWeight="SemiBold" FontSize="11.5" Margin="0,0,0,4"/>
+                                                <TextBox x:Name="txtRedmineTrackerName" Style="{StaticResource ProfInputStyle}" Height="32"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="{loc:Loc Redmine_ModuleCfId}" FontWeight="SemiBold" FontSize="11.5" Margin="0,0,0,4"/>
+                                                <TextBox x:Name="txtRedmineModuleCfId" Style="{StaticResource ProfInputStyle}" Height="32"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Redmine Test Connection -->
+                                <WrapPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                    <Button x:Name="btnRedmineTest" Content="{loc:Loc Redmine_BtnTestConn}" Style="{StaticResource ProfSecondaryBtn}" Padding="12,5" Margin="0,0,8,4" Click="BtnRedmineTest_Click"/>
+                                    <TextBlock x:Name="txtRedmineStatus" VerticalAlignment="Center" Margin="4,0,0,4" FontSize="11" TextWrapping="Wrap"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
                 </TabControl>
 
                 <!-- Bottom Action Row: Save Project & Status -->

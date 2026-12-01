@@ -183,6 +183,7 @@ namespace ExcelSupport.Models
         }
 
         private OracleConnectionProfile? _databaseConnection;
+        private RedmineConnectionConfig? _redmineConnection;
 
         /// <summary>
         /// Cấu hình kết nối Cơ sở dữ liệu Oracle cho dự án
@@ -211,6 +212,25 @@ namespace ExcelSupport.Models
             }
         }
 
+        /// <summary>
+        /// Cấu hình kết nối Redmine cho dự án
+        /// </summary>
+        public RedmineConnectionConfig RedmineConnection
+        {
+            get
+            {
+                if (_redmineConnection == null)
+                {
+                    _redmineConnection = new RedmineConnectionConfig();
+                }
+                return _redmineConnection;
+            }
+            set
+            {
+                _redmineConnection = value;
+            }
+        }
+
         public ProjectProfile Clone()
         {
             var cloned = new ProjectProfile
@@ -234,6 +254,11 @@ namespace ExcelSupport.Models
                 cloned.DatabaseConnection = _databaseConnection.Clone();
                 cloned.DatabaseConnection.Id = cloned.Id;
                 cloned.DatabaseConnection.Name = $"{cloned.Name} DB";
+            }
+
+            if (_redmineConnection != null)
+            {
+                cloned.RedmineConnection = _redmineConnection.Clone();
             }
 
             return cloned;

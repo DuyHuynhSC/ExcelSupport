@@ -564,6 +564,17 @@ namespace ExcelSupport.Services
                 },
                 new PaletteCommandItem
                 {
+                    Id = "search_redmine_qa",
+                    TitleKey = "btnSearchRedmineQa",
+                    DescriptionKey = "btnSearchRedmineQa_SuperTip",
+                    CategoryKey = "grpJapanTools",
+                    IconEmoji = "🔎",
+                    ShortcutText = "Ctrl + Shift + R",
+                    Keywords = new List<string> { "redmine", "qa", "q&a", "issue", "ticket", "confirmed", "feedback", "resolved", "module" },
+                    Action = () => SpecLauncherCommands.SearchRedmineQa()
+                },
+                new PaletteCommandItem
+                {
                     Id = "project_profile_settings",
                     TitleKey = "btnProjectProfileSettings",
                     DescriptionKey = "btnProjectProfileSettings_SuperTip",

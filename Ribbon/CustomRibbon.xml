@@ -360,6 +360,12 @@
                       getScreentip='GetRibbonScreentip'
                       getSupertip='GetRibbonSupertip'
                       onAction='OnLaunchTestSpec' />
+              <button id='btnSearchRedmineQa'
+                      imageMso='FindDialog'
+                      getLabel='GetRibbonLabel'
+                      getScreentip='GetRibbonScreentip'
+                      getSupertip='GetRibbonSupertip'
+                      onAction='OnSearchRedmineQa' />
               <menuSeparator id='sepSpecProfile' />
               <button id='btnProjectProfileSettings'
                       image='project_settings_icon'

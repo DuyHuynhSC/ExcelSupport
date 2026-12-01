@@ -181,7 +181,16 @@ namespace ExcelSupport.Views
                 var defUser = _settingUsers.FirstOrDefault(u => u.IsDefault) ?? _settingUsers.FirstOrDefault();
                 dgSettingUsers.SelectedItem = defUser;
 
-                // 3. Active Status Banner
+                // 3. Redmine Tab
+                var rm = p.RedmineConnection;
+                txtRedmineBaseUrl.Text = rm.BaseUrl;
+                txtRedmineProjectId.Text = rm.ProjectIdentifier;
+                txtRedmineApiKey.Text = rm.ApiKey;
+                txtRedmineTrackerName.Text = string.IsNullOrWhiteSpace(rm.QaTrackerName) ? "Q&A" : rm.QaTrackerName;
+                txtRedmineModuleCfId.Text = (rm.ModuleCustomFieldId > 0 ? rm.ModuleCustomFieldId : 2).ToString();
+                txtRedmineStatus.Text = string.Empty;
+
+                // 4. Active Status Banner
                 UpdateActiveStatusBanner(p);
                 UpdateFolderStatusLabels();
                 txtStatusNote.Text = string.Empty;
@@ -226,6 +235,21 @@ namespace ExcelSupport.Views
             {
                 db.SelectedUserId = defUser.Id;
             }
+
+            // 3. Redmine
+            var rm = p.RedmineConnection;
+            RedmineService.TryParseRedmineProjectUrl(txtRedmineBaseUrl.Text, out string normalizedBase, out string extractedSlug);
+            rm.BaseUrl = normalizedBase;
+            rm.ProjectIdentifier = !string.IsNullOrWhiteSpace(txtRedmineProjectId.Text)
+                ? txtRedmineProjectId.Text.Trim()
+                : extractedSlug;
+            rm.ApiKey = txtRedmineApiKey.Text.Trim();
+            rm.QaTrackerName = string.IsNullOrWhiteSpace(txtRedmineTrackerName.Text)
+                ? "Q&A"
+                : txtRedmineTrackerName.Text.Trim();
+            rm.ModuleCustomFieldId = int.TryParse(txtRedmineModuleCfId.Text.Trim(), out int cfId) && cfId > 0
+                ? cfId
+                : 2;
         }
 
         private void UpdateActiveStatusBanner(ProjectProfile p)
@@ -770,6 +794,107 @@ namespace ExcelSupport.Views
             {
                 btnSettingTestAll.IsEnabled = true;
                 btnSettingTest.IsEnabled = true;
+            }
+        }
+
+        #endregion
+
+        #region Redmine Settings & Test Handlers
+
+        private void TxtRedmineBaseUrl_LostFocus(object sender, RoutedEventArgs e)
+        {
+            if (_isBinding) return;
+            if (RedmineService.TryParseRedmineProjectUrl(txtRedmineBaseUrl.Text, out string normalizedBase, out string extractedSlug))
+            {
+                txtRedmineBaseUrl.Text = normalizedBase;
+                if (string.IsNullOrWhiteSpace(txtRedmineProjectId.Text) && !string.IsNullOrWhiteSpace(extractedSlug))
+                {
+                    txtRedmineProjectId.Text = extractedSlug;
+                }
+            }
+        }
+
+        private async void BtnRedmineTest_Click(object sender, RoutedEventArgs e)
+        {
+            var win = Window.GetWindow(this);
+            try
+            {
+                RedmineService.TryParseRedmineProjectUrl(txtRedmineBaseUrl.Text, out string normalizedBase, out string extractedSlug);
+                if (!string.IsNullOrWhiteSpace(normalizedBase))
+                {
+                    txtRedmineBaseUrl.Text = normalizedBase;
+                }
+                if (string.IsNullOrWhiteSpace(txtRedmineProjectId.Text) && !string.IsNullOrWhiteSpace(extractedSlug))
+                {
+                    txtRedmineProjectId.Text = extractedSlug;
+                }
+
+                var testConfig = new RedmineConnectionConfig
+                {
+                    BaseUrl = txtRedmineBaseUrl.Text.Trim(),
+                    ProjectIdentifier = txtRedmineProjectId.Text.Trim(),
+                    ApiKey = txtRedmineApiKey.Text.Trim(),
+                    QaTrackerName = string.IsNullOrWhiteSpace(txtRedmineTrackerName.Text) ? "Q&A" : txtRedmineTrackerName.Text.Trim(),
+                    ModuleCustomFieldId = int.TryParse(txtRedmineModuleCfId.Text.Trim(), out int cfId) && cfId > 0 ? cfId : 2
+                };
+
+                if (!testConfig.IsConfigured)
+                {
+                    WpfMessageBox.Show(
+                        win,
+                        LocalizationService.Get("Redmine_MsgMissingConfig"),
+                        LocalizationService.Get("Common_Notice", "Thông Báo"),
+                        WpfMessageBoxButton.OK,
+                        WpfMessageBoxImage.Warning);
+                    win?.Activate();
+                    return;
+                }
+
+                btnRedmineTest.IsEnabled = false;
+                txtRedmineStatus.Text = LocalizationService.Get("Redmine_MsgTesting");
+                txtRedmineStatus.Foreground = InfoBrush;
+
+                var (success, msg, _, _) = await RedmineService.TestConnectionAsync(testConfig);
+                if (success)
+                {
+                    txtRedmineStatus.Text = "✓ " + msg;
+                    txtRedmineStatus.Foreground = SuccessBrush;
+                    WpfMessageBox.Show(
+                        win,
+                        msg,
+                        LocalizationService.Get("Common_Success", "Thành Công"),
+                        WpfMessageBoxButton.OK,
+                        WpfMessageBoxImage.Information);
+                    win?.Activate();
+                }
+                else
+                {
+                    txtRedmineStatus.Text = "✗ " + msg;
+                    txtRedmineStatus.Foreground = ErrorBrush;
+                    WpfMessageBox.Show(
+                        win,
+                        msg,
+                        LocalizationService.Get("Redmine_TitleConnectError"),
+                        WpfMessageBoxButton.OK,
+                        WpfMessageBoxImage.Error);
+                    win?.Activate();
+                }
+            }
+            catch (Exception ex)
+            {
+                txtRedmineStatus.Text = "✗ " + ex.Message;
+                txtRedmineStatus.Foreground = ErrorBrush;
+                WpfMessageBox.Show(
+                    win,
+                    ex.Message,
+                    LocalizationService.Get("Redmine_TitleConnectError"),
+                    WpfMessageBoxButton.OK,
+                    WpfMessageBoxImage.Error);
+                win?.Activate();
+            }
+            finally
+            {
+                btnRedmineTest.IsEnabled = true;
             }
         }
 
