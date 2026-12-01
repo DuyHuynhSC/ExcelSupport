@@ -26,6 +26,7 @@
           <button id='btnRefreshTree'
                   size='large'
                   imageMso='Refresh' 
+                  getVisible='GetControlVisible'
                   getLabel='GetRibbonLabel'
                   getScreentip='GetRibbonScreentip'
                   getSupertip='GetRibbonSupertip'
