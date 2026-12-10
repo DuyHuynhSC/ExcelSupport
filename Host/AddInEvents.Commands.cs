@@ -228,15 +228,6 @@ namespace ExcelSupport
 
                 var app = AddInEvents.Instance?.ExcelAppInstance ?? (ExcelApp)ExcelDnaUtil.Application;
                 var keywords = RedmineService.ExtractSelectionKeywords(app);
-                if (keywords.Count == 0)
-                {
-                    System.Windows.MessageBox.Show(
-                        LocalizationService.Get("Redmine_MsgEmptySelection"),
-                        LocalizationService.Get("Common_Notice", "Thông Báo"),
-                        System.Windows.MessageBoxButton.OK,
-                        System.Windows.MessageBoxImage.Warning);
-                    return;
-                }
 
                 RedmineQaSummaryDialog.ShowWindow(
                     profile,

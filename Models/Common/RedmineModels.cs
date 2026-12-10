@@ -64,7 +64,7 @@ namespace ExcelSupport.Models
     }
 
     /// <summary>
-    /// Thông tin một ticket/issue Redmine (Q&A)
+    /// Thông tin một ticket/issue Redmine (Bug / Q&A / Task...)
     /// </summary>
     public class RedmineIssueItem
     {
@@ -72,15 +72,80 @@ namespace ExcelSupport.Models
         public string TrackerName { get; set; } = string.Empty;
         public string StatusName { get; set; } = string.Empty;
         public bool IsClosed { get; set; }
+        public string PriorityName { get; set; } = string.Empty;
+        public string VersionName { get; set; } = string.Empty;
+        public string CategoryName { get; set; } = string.Empty;
+        public int DoneRatio { get; set; }
         public string Subject { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
         public string ModuleValue { get; set; } = string.Empty;
         public string QaNo { get; set; } = string.Empty;
         public string AssigneeName { get; set; } = string.Empty;
         public string AuthorName { get; set; } = string.Empty;
+        public DateTime? CreatedOn { get; set; }
+        public DateTime? DueDate { get; set; }
         public DateTime? UpdatedOn { get; set; }
         public string IssueUrl { get; set; } = string.Empty;
 
         public string UpdatedOnDisplay => UpdatedOn?.ToString("yyyy-MM-dd HH:mm") ?? string.Empty;
+        public string CreatedOnDisplay => CreatedOn?.ToString("yyyy-MM-dd HH:mm") ?? string.Empty;
+        public string DueDateDisplay => DueDate?.ToString("yyyy-MM-dd") ?? string.Empty;
+    }
+
+    public class RedmineLookupItem
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+
+        public override string ToString() => Name;
+    }
+
+    public class RedmineProjectMetadata
+    {
+        public string ProjectName { get; set; } = string.Empty;
+        public List<RedmineLookupItem> Trackers { get; set; } = new List<RedmineLookupItem>();
+        public List<RedmineLookupItem> Versions { get; set; } = new List<RedmineLookupItem>();
+        public List<RedmineLookupItem> Assignees { get; set; } = new List<RedmineLookupItem>();
+        public bool Loaded { get; set; }
+    }
+
+    public enum RedmineStatusFilter
+    {
+        Open = 0,
+        Closed = 1,
+        All = 2
+    }
+
+    public class RedmineIssueQuery
+    {
+        public int? TrackerId { get; set; }
+        public string TrackerName { get; set; } = string.Empty;
+        public RedmineStatusFilter StatusFilter { get; set; } = RedmineStatusFilter.Open;
+        public int? VersionId { get; set; }
+        public int? AssigneeId { get; set; }
+        public DateTime? UpdatedSince { get; set; }
+        public List<string> ModuleKeywords { get; set; } = new List<string>();
+    }
+
+    public class RedmineExcelExportOptions
+    {
+        public bool IncludeDescription { get; set; } = false;
+        public bool HighlightChanges { get; set; } = true;
+        public bool IncludeInternalNoteColumns { get; set; } = true;
+        public string SuggestedSheetName { get; set; } = string.Empty;
+        public string TrackerLabel { get; set; } = string.Empty;
+    }
+
+    public class RedmineUpsertResult
+    {
+        public bool Success { get; set; }
+        public string ErrorMessage { get; set; } = string.Empty;
+        public string TargetSheetName { get; set; } = string.Empty;
+        public int UpdatedRows { get; set; }
+        public int InsertedRows { get; set; }
+        public int UnchangedRows { get; set; }
+        public int UpdatedCells { get; set; }
+        public int TotalRowsWritten { get; set; }
     }
 
     /// <summary>

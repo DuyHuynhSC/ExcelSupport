@@ -4,8 +4,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="clr-namespace:ExcelSupport.Helpers"
         Title="{loc:Loc Redmine_DialogTitle}"
-        Width="920" Height="660"
-        MinWidth="780" MinHeight="520"
+        Width="1060" Height="700"
+        MinWidth="920" MinHeight="560"
         WindowStartupLocation="CenterScreen"
         ResizeMode="CanResize"
         FontFamily="Segoe UI" FontSize="12"
@@ -151,6 +151,48 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+
+        <Style x:Key="SuccessBtn" TargetType="Button" BasedOn="{StaticResource PrimaryBtn}">
+            <Setter Property="Background" Value="#16A34A"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#15803D"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="FilterComboStyle" TargetType="ComboBox">
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Padding" Value="6,2"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsDarkTheme, ElementName=RootRedmineDialog}" Value="False">
+                    <Setter Property="Background" Value="#FFFFFF"/>
+                    <Setter Property="Foreground" Value="#0F172A"/>
+                    <Setter Property="BorderBrush" Value="#CBD5E1"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsDarkTheme, ElementName=RootRedmineDialog}" Value="True">
+                    <Setter Property="Background" Value="#1E293B"/>
+                    <Setter Property="Foreground" Value="#F8FAFC"/>
+                    <Setter Property="BorderBrush" Value="#475569"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="ThemeCheckBoxStyle" TargetType="CheckBox">
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsDarkTheme, ElementName=RootRedmineDialog}" Value="False">
+                    <Setter Property="Foreground" Value="#334155"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsDarkTheme, ElementName=RootRedmineDialog}" Value="True">
+                    <Setter Property="Foreground" Value="#E2E8F0"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
     </Window.Resources>
 
     <Grid Margin="14">
@@ -163,10 +205,11 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- ROW 0: HEADER & SEARCH BAR -->
+        <!-- ROW 0: HEADER & SEARCH BAR + FILTERS -->
         <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10">
             <Grid>
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
@@ -192,16 +235,46 @@
                     </TextBlock>
                 </StackPanel>
 
-                <Grid Grid.Row="1" Grid.ColumnSpan="2">
+                <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Text="{loc:Loc Redmine_ModuleLabel}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <TextBox x:Name="txtKeyword" Grid.Column="1" Style="{StaticResource SearchInputStyle}" KeyDown="TxtKeyword_KeyDown"/>
                     <Button x:Name="btnSearch" Grid.Column="2" Content="{loc:Loc Redmine_BtnSearch}" Style="{StaticResource PrimaryBtn}" Margin="8,0,0,0" Click="BtnSearch_Click"/>
+                    <Button x:Name="btnRefreshMeta" Grid.Column="3" Content="🔄" ToolTip="{loc:Loc Redmine_BtnRefreshMetaTip}" Style="{StaticResource SecondaryBtn}" Padding="9,6" Margin="6,0,0,0" Click="BtnRefreshMeta_Click"/>
                 </Grid>
+
+                <!-- FILTER BAR -->
+                <WrapPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal">
+                    <StackPanel Orientation="Horizontal" Margin="0,2,12,2">
+                        <TextBlock Text="{loc:Loc Redmine_FilterTracker}" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="cboTracker" Style="{StaticResource FilterComboStyle}" MinWidth="125" DisplayMemberPath="Name"/>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,2,12,2">
+                        <TextBlock Text="{loc:Loc Redmine_FilterStatus}" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="cboStatus" Style="{StaticResource FilterComboStyle}" MinWidth="105"/>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,2,12,2">
+                        <TextBlock Text="{loc:Loc Redmine_FilterVersion}" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="cboVersion" Style="{StaticResource FilterComboStyle}" MinWidth="135" DisplayMemberPath="Name"/>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,2,12,2">
+                        <TextBlock Text="{loc:Loc Redmine_FilterAssignee}" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="cboAssignee" Style="{StaticResource FilterComboStyle}" MinWidth="140" DisplayMemberPath="Name"/>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,2,0,2">
+                        <TextBlock Text="{loc:Loc Redmine_FilterUpdated}" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="cboUpdatedRange" Style="{StaticResource FilterComboStyle}" MinWidth="110"/>
+                    </StackPanel>
+                </WrapPanel>
             </Grid>
         </Border>
 
@@ -442,12 +515,15 @@
                         </Style>
                     </DataGrid.RowStyle>
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="#" Binding="{Binding Id}" Width="68"/>
-                        <DataGridTextColumn Header="{loc:Loc Redmine_ColStatus}" Binding="{Binding StatusName}" Width="105"/>
-                        <DataGridTextColumn Header="{loc:Loc Redmine_ColModule}" Binding="{Binding ModuleValue}" Width="165"/>
+                        <DataGridTextColumn Header="#" Binding="{Binding Id}" Width="64"/>
+                        <DataGridTextColumn Header="{loc:Loc Redmine_ColTracker}" Binding="{Binding TrackerName}" Width="82"/>
+                        <DataGridTextColumn Header="{loc:Loc Redmine_ColStatus}" Binding="{Binding StatusName}" Width="98"/>
+                        <DataGridTextColumn Header="{loc:Loc Redmine_ColPriority}" Binding="{Binding PriorityName}" Width="78"/>
+                        <DataGridTextColumn Header="{loc:Loc Redmine_ColModule}" Binding="{Binding ModuleValue}" Width="140"/>
                         <DataGridTextColumn Header="{loc:Loc Redmine_ColSubject}" Binding="{Binding Subject}" Width="*"/>
-                        <DataGridTextColumn Header="{loc:Loc Redmine_ColAssignee}" Binding="{Binding AssigneeName}" Width="115"/>
-                        <DataGridTextColumn Header="{loc:Loc Redmine_ColUpdated}" Binding="{Binding UpdatedOnDisplay}" Width="120"/>
+                        <DataGridTextColumn Header="{loc:Loc Redmine_ColVersion}" Binding="{Binding VersionName}" Width="100"/>
+                        <DataGridTextColumn Header="{loc:Loc Redmine_ColAssignee}" Binding="{Binding AssigneeName}" Width="110"/>
+                        <DataGridTextColumn Header="{loc:Loc Redmine_ColUpdated}" Binding="{Binding UpdatedOnDisplay}" Width="115"/>
                     </DataGrid.Columns>
                 </DataGrid>
 
@@ -460,19 +536,56 @@
             </Grid>
         </Border>
 
-        <!-- ROW 5: FOOTER ACTIONS -->
+        <!-- ROW 5: FOOTER OPTIONS & ACTIONS -->
         <Grid Grid.Row="5" Margin="0,10,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
 
-            <Button x:Name="btnOpenRedmine" Grid.Column="0" Content="{loc:Loc Redmine_BtnOpenWeb}" Style="{StaticResource PrimaryBtn}" Margin="0,0,8,0" Click="BtnOpenRedmine_Click"/>
-            <Button x:Name="btnCopySummary" Grid.Column="1" Content="{loc:Loc Redmine_BtnCopySummary}" Style="{StaticResource SecondaryBtn}" Click="BtnCopySummary_Click"/>
-            <TextBlock x:Name="txtFooterStatus" Grid.Column="2" VerticalAlignment="Center" Margin="12,0,12,0" FontSize="11.5"/>
-            <Button x:Name="btnClose" Grid.Column="3" Content="{loc:Loc Common_Close}" Style="{StaticResource SecondaryBtn}" Click="BtnClose_Click"/>
+            <Grid Grid.Row="0" Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <CheckBox x:Name="chkHighlightChanges"
+                          Grid.Column="0"
+                          IsChecked="True"
+                          Content="{loc:Loc Redmine_OptHighlightChanges}"
+                          Style="{StaticResource ThemeCheckBoxStyle}"
+                          Margin="0,0,16,0"/>
+                <CheckBox x:Name="chkIncludeDescription"
+                          Grid.Column="1"
+                          IsChecked="False"
+                          Content="{loc:Loc Redmine_OptIncludeDesc}"
+                          Style="{StaticResource ThemeCheckBoxStyle}"
+                          Margin="0,0,12,0"/>
+                <TextBlock x:Name="txtFooterStatus"
+                           Grid.Column="2"
+                           VerticalAlignment="Center"
+                           HorizontalAlignment="Right"
+                           TextTrimming="CharacterEllipsis"
+                           FontSize="11.5"/>
+            </Grid>
+
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <Button x:Name="btnOpenRedmine" Grid.Column="0" Content="{loc:Loc Redmine_BtnOpenWeb}" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,0" Click="BtnOpenRedmine_Click"/>
+                <Button x:Name="btnCopySummary" Grid.Column="1" Content="{loc:Loc Redmine_BtnCopySummary}" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,0" Click="BtnCopySummary_Click"/>
+                <Button x:Name="btnExportNewSheet" Grid.Column="2" Content="{loc:Loc Redmine_BtnExportSheet}" Style="{StaticResource SuccessBtn}" Margin="0,0,8,0" Click="BtnExportNewSheet_Click"/>
+                <Button x:Name="btnSmartUpsert" Grid.Column="3" Content="{loc:Loc Redmine_BtnSmartUpsert}" Style="{StaticResource PrimaryBtn}" Click="BtnSmartUpsert_Click"/>
+                <Button x:Name="btnClose" Grid.Column="5" Content="{loc:Loc Common_Close}" Style="{StaticResource SecondaryBtn}" Click="BtnClose_Click"/>
+            </Grid>
         </Grid>
     </Grid>
 </Window>

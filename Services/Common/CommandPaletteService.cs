@@ -570,7 +570,7 @@ namespace ExcelSupport.Services
                     CategoryKey = "grpJapanTools",
                     IconEmoji = "🔎",
                     ShortcutText = "Ctrl + Shift + R",
-                    Keywords = new List<string> { "redmine", "qa", "q&a", "issue", "ticket", "confirmed", "feedback", "resolved", "module" },
+                    Keywords = new List<string> { "redmine", "qa", "q&a", "bug", "issue", "ticket", "extract", "export", "upsert", "sync", "tracker", "confirmed", "feedback", "resolved", "module" },
                     Action = () => SpecLauncherCommands.SearchRedmineQa()
                 },
                 new PaletteCommandItem

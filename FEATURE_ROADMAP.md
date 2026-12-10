@@ -101,6 +101,13 @@ graph TD
     - Nhấn nút format nhanh trên Ribbon (hoặc chọn Preset từ Dropdown trên Ribbon / kích hoạt từ Command Palette `Ctrl + Shift + P`).
     - Add-in áp dụng tức thì toàn bộ thuộc tính định dạng vào vùng đang chọn, tự động tối ưu hóa hiển thị chuẩn đẹp chỉ trong 1 thao tác.
 
+#### 2.6. Redmine Bug & Q&A Extractor + Smart Upsert — [Ưu tiên P0 - ✅ Đã hoàn thành]
+* **Vấn đề giải quyết:** BSE/QA thường xuyên phải trích xuất danh sách Bug và Q&A từ Redmine sang Excel để theo dõi tiến độ, phân tích nguyên nhân và đối soát với tài liệu thiết kế (TKCT/TKCB). Nếu xuất lại từ đầu sẽ bị mất toàn bộ các cột ghi chú nội bộ đã nhập tay trên Excel.
+* **Mô tả hoạt động:**
+  - Nâng cấp hộp thoại tra cứu Redmine (`Ctrl + Shift + R`): tự động nạp danh sách **Tracker** (`Bug`, `Q&A`, `Task`…), **Target Version**, **Assignee** từ Redmine Project; hỗ trợ lọc theo **Trạng thái** (`Open` / `Closed` / `All`), **Thời gian cập nhật** và **Module(s)** (cho phép để trống để lấy toàn dự án).
+  - **Xuất Sheet Mới:** Xuất bảng quản lý chuẩn kèm Hyperlink `#ID`, AutoFilter, Freeze Panes, tô màu Status/Priority và sẵn các cột ghi chú nội bộ (`Internal Note`, `Spec Reflected`).
+  - **Smart Upsert:** Tự động nhận diện cột `#ID` trên Sheet đang mở, cập nhật các ô Redmine thay đổi (highlight vàng nhạt), nối thêm ticket mới (highlight xanh lá nhạt) và **bảo toàn 100% các cột ghi chú nội bộ** của team.
+
 ---
 
 ### 🧹 3. Sức Khỏe File & Tối Ưu Bảng Tính (Workbook Optimizer & Hygiene)
@@ -190,7 +197,8 @@ graph TD
 | 5 | **QA Test Evidence Smart Paster** | QA, Tester, Dev | ⭐⭐⭐⭐⭐ | Thấp - TB | **Phase 2** |
 | 6 | **Workbook Health Check & Bloat Reducer** | Toàn bộ người dùng | ⭐⭐⭐⭐⭐ | Trung bình | **Phase 2** |
 | 7 | **Excel Range to SQL INSERT / MERGE Script Generator** | Dev, DBA, BSE | ⭐⭐⭐⭐⭐ | Thấp - TB | **Phase 2 (Đã hoàn thành ✅)** |
-| 8 | **Multi-User Connection Profiles (Nhiều User trong 1 Profile)** | Dev, DBA, BSE | ⭐⭐⭐⭐⭐ | Thấp - TB | **Phase 2 (Ưu tiên P0)** |
+| 8 | **Multi-User Connection Profiles (Nhiều User trong 1 Profile)** | Dev, DBA, BSE | ⭐⭐⭐⭐⭐ | Thấp - TB | **Phase 2 (Ưu tiên P0) (Đã hoàn thành ✅)** |
 | 9 | **Quick SQL: Table Structure & Index Inspector** | Dev, DBA, BSE | ⭐⭐⭐⭐⭐ | Trung bình | **Phase 2 (Ưu tiên P0) (Đã hoàn thành ✅)** |
-| 10 | **AI Smart Data Insights & Flash Fill** | PM, Analyst, Lead | ⭐⭐⭐⭐ | TB - Cao | **Phase 3** |
-| 11 | **Multi-Database Support (Postgres/MySQL)** | Backend Dev | ⭐⭐⭐⭐ | Trung bình | **Phase 3** |
+| 10 | **Redmine Bug & Q&A Extractor + Smart Upsert** | BSE, QA, Dev, PM | ⭐⭐⭐⭐⭐ | Trung bình | **Phase 2 (Ưu tiên P0) (Đã hoàn thành ✅)** |
+| 11 | **AI Smart Data Insights & Flash Fill** | PM, Analyst, Lead | ⭐⭐⭐⭐ | TB - Cao | **Phase 3** |
+| 12 | **Multi-Database Support (Postgres/MySQL)** | Backend Dev | ⭐⭐⭐⭐ | Trung bình | **Phase 3** |

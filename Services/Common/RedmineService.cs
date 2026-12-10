@@ -24,6 +24,8 @@ namespace ExcelSupport.Services
         private static readonly HttpClient HttpClientInstance;
         private static readonly ConcurrentDictionary<string, int> TrackerIdCache =
             new ConcurrentDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        private static readonly ConcurrentDictionary<string, RedmineProjectMetadata> ProjectMetadataCache =
+            new ConcurrentDictionary<string, RedmineProjectMetadata>(StringComparer.OrdinalIgnoreCase);
 
         private static readonly Regex ProjectUrlRegex = new Regex(
             @"^(https?://[^/]+)/projects/([^/?#]+)",
@@ -34,7 +36,7 @@ namespace ExcelSupport.Services
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             HttpClientInstance = new HttpClient
             {
-                Timeout = TimeSpan.FromSeconds(15)
+                Timeout = TimeSpan.FromSeconds(30)
             };
         }
 
@@ -784,6 +786,520 @@ namespace ExcelSupport.Services
             }
         }
 
+        /// <summary>
+        /// Nạp metadata của Project (Trackers, Versions, Assignees), có cache theo baseUrl|projectId.
+        /// </summary>
+        public static async Task<RedmineProjectMetadata> FetchProjectMetadataAsync(
+            RedmineConnectionConfig config,
+            bool forceRefresh = false)
+        {
+            var empty = new RedmineProjectMetadata();
+            if (config == null || !config.IsConfigured) return empty;
+
+            TryParseRedmineProjectUrl(config.BaseUrl, out string baseUrl, out string extractedSlug);
+            string projectId = string.IsNullOrWhiteSpace(config.ProjectIdentifier)
+                ? extractedSlug
+                : config.ProjectIdentifier.Trim();
+            string apiKey = config.ApiKey.Trim();
+            string cacheKey = $"{baseUrl}|{projectId}";
+
+            if (!forceRefresh && ProjectMetadataCache.TryGetValue(cacheKey, out var cached) && cached.Loaded)
+            {
+                return cached;
+            }
+
+            var meta = new RedmineProjectMetadata();
+
+            async Task FetchProjectAndTrackersAsync()
+            {
+                try
+                {
+                    string projUrl = $"{baseUrl}/projects/{Uri.EscapeDataString(projectId)}.json?include=trackers";
+                    var (ok, _, body, _) = await SendGetAsync(projUrl, apiKey).ConfigureAwait(false);
+                    if (ok)
+                    {
+                        var root = JObject.Parse(body);
+                        var projectObj = root["project"] as JObject;
+                        if (projectObj != null)
+                        {
+                            meta.ProjectName = projectObj["name"]?.ToString() ?? projectId;
+                            ParseLookupArray(projectObj["trackers"] as JArray, meta.Trackers);
+                        }
+                    }
+
+                    if (meta.Trackers.Count == 0)
+                    {
+                        string globalUrl = $"{baseUrl}/trackers.json";
+                        var (okGlobal, _, bodyGlobal, _) = await SendGetAsync(globalUrl, apiKey).ConfigureAwait(false);
+                        if (okGlobal)
+                        {
+                            var rootGlobal = JObject.Parse(bodyGlobal);
+                            ParseLookupArray(rootGlobal["trackers"] as JArray, meta.Trackers);
+                        }
+                    }
+
+                    foreach (var t in meta.Trackers)
+                    {
+                        CacheTrackerId(baseUrl, projectId, t.Name, t.Id);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[RedmineService.FetchProjectAndTrackers] Error: {ex.Message}");
+                }
+            }
+
+            async Task FetchVersionsAsync()
+            {
+                try
+                {
+                    string verUrl = $"{baseUrl}/projects/{Uri.EscapeDataString(projectId)}/versions.json";
+                    var (ok, _, body, _) = await SendGetAsync(verUrl, apiKey).ConfigureAwait(false);
+                    if (!ok) return;
+
+                    var root = JObject.Parse(body);
+                    ParseLookupArray(root["versions"] as JArray, meta.Versions);
+                    meta.Versions = meta.Versions
+                        .OrderByDescending(v => v.Id)
+                        .ToList();
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[RedmineService.FetchVersions] Error: {ex.Message}");
+                }
+            }
+
+            async Task FetchAssigneesAsync()
+            {
+                try
+                {
+                    string memUrl = $"{baseUrl}/projects/{Uri.EscapeDataString(projectId)}/memberships.json?limit=100";
+                    var (ok, _, body, _) = await SendGetAsync(memUrl, apiKey).ConfigureAwait(false);
+                    if (!ok) return;
+
+                    var root = JObject.Parse(body);
+                    var memberships = root["memberships"] as JArray;
+                    if (memberships == null) return;
+
+                    var seenUsers = new HashSet<int>();
+                    var users = new List<RedmineLookupItem>();
+                    foreach (var token in memberships)
+                    {
+                        if (token is not JObject mObj) continue;
+                        var userObj = mObj["user"] as JObject;
+                        if (userObj == null) continue;
+
+                        int id = userObj["id"]?.Value<int>() ?? 0;
+                        string name = userObj["name"]?.ToString()?.Trim() ?? string.Empty;
+                        if (id > 0 && !string.IsNullOrWhiteSpace(name) && seenUsers.Add(id))
+                        {
+                            users.Add(new RedmineLookupItem { Id = id, Name = name });
+                        }
+                    }
+
+                    meta.Assignees = users.OrderBy(u => u.Name, StringComparer.OrdinalIgnoreCase).ToList();
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[RedmineService.FetchAssignees] Error: {ex.Message}");
+                }
+            }
+
+            await Task.WhenAll(FetchProjectAndTrackersAsync(), FetchVersionsAsync(), FetchAssigneesAsync())
+                .ConfigureAwait(false);
+
+            meta.Loaded = meta.Trackers.Count > 0 || meta.Versions.Count > 0 || meta.Assignees.Count > 0 || !string.IsNullOrEmpty(meta.ProjectName);
+            if (meta.Loaded)
+            {
+                ProjectMetadataCache[cacheKey] = meta;
+            }
+
+            return meta;
+        }
+
+        private static void ParseLookupArray(JArray? arr, List<RedmineLookupItem> target)
+        {
+            if (arr == null) return;
+            var seen = new HashSet<int>(target.Select(t => t.Id));
+            foreach (var token in arr)
+            {
+                if (token is not JObject obj) continue;
+                int id = obj["id"]?.Value<int>() ?? 0;
+                string name = obj["name"]?.ToString()?.Trim() ?? string.Empty;
+                if (id > 0 && !string.IsNullOrWhiteSpace(name) && seen.Add(id))
+                {
+                    target.Add(new RedmineLookupItem { Id = id, Name = name });
+                }
+            }
+        }
+
+        /// <summary>
+        /// Truy vấn issues đa điều kiện (Tracker, Status, Version, Assignee, UpdatedSince, Module(s)).
+        /// </summary>
+        public static async Task<RedmineMultiModuleSearchResult> SearchIssuesAsync(
+            RedmineConnectionConfig config,
+            RedmineIssueQuery query)
+        {
+            query ??= new RedmineIssueQuery();
+            var keywordList = new List<string>();
+            var seenKw = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (query.ModuleKeywords != null)
+            {
+                foreach (var kw in query.ModuleKeywords)
+                {
+                    string trimmed = kw?.Trim() ?? string.Empty;
+                    if (!string.IsNullOrWhiteSpace(trimmed) && seenKw.Add(trimmed))
+                    {
+                        keywordList.Add(trimmed);
+                    }
+                }
+            }
+
+            var multiResult = new RedmineMultiModuleSearchResult
+            {
+                Keywords = keywordList
+            };
+
+            if (config == null || !config.IsConfigured)
+            {
+                multiResult.Success = false;
+                multiResult.ErrorMessage = LocalizationService.Get("Redmine_MsgMissingConfig");
+                return multiResult;
+            }
+
+            TryParseRedmineProjectUrl(config.BaseUrl, out string baseUrl, out string extractedSlug);
+            string projectId = string.IsNullOrWhiteSpace(config.ProjectIdentifier)
+                ? extractedSlug
+                : config.ProjectIdentifier.Trim();
+            string apiKey = config.ApiKey.Trim();
+            int moduleCfId = config.ModuleCustomFieldId > 0 ? config.ModuleCustomFieldId : 2;
+
+            string trackerName = query.TrackerName?.Trim() ?? string.Empty;
+            int? trackerId = query.TrackerId;
+            if (!trackerId.HasValue && !string.IsNullOrWhiteSpace(trackerName))
+            {
+                var tempCfg = config.Clone();
+                tempCfg.QaTrackerName = trackerName;
+                trackerId = await ResolveTrackerIdAsync(tempCfg).ConfigureAwait(false);
+            }
+
+            multiResult.ResolvedTrackerId = trackerId;
+            string statusParam = query.StatusFilter switch
+            {
+                RedmineStatusFilter.Closed => "closed",
+                RedmineStatusFilter.All => "*",
+                _ => "open"
+            };
+
+            multiResult.PrimaryRedmineFilterUrl = BuildWebFilterUrl(
+                baseUrl,
+                projectId,
+                trackerId,
+                moduleCfId,
+                keywordList.Count == 1 ? keywordList[0] : string.Empty,
+                query.StatusFilter,
+                query.VersionId,
+                query.AssigneeId,
+                query.UpdatedSince);
+
+            try
+            {
+                const int pageSize = 100;
+                const int maxPages = 10;
+
+                if (keywordList.Count <= 1)
+                {
+                    string singleKw = keywordList.Count == 1 ? keywordList[0] : string.Empty;
+                    var rawIssues = new List<JObject>();
+                    int offset = 0;
+
+                    for (int page = 0; page < maxPages; page++)
+                    {
+                        string queryUrl = BuildQueryIssuesApiUrl(
+                            baseUrl,
+                            projectId,
+                            trackerId,
+                            statusParam,
+                            query.VersionId,
+                            query.AssigneeId,
+                            query.UpdatedSince,
+                            moduleCfId,
+                            singleKw,
+                            pageSize,
+                            offset);
+
+                        var (ok, statusCode, body, err) = await SendGetAsync(queryUrl, apiKey).ConfigureAwait(false);
+                        if (!ok)
+                        {
+                            multiResult.Success = false;
+                            multiResult.ErrorMessage = FormatHttpError(statusCode, err);
+                            return multiResult;
+                        }
+
+                        var root = JObject.Parse(body);
+                        var arr = root["issues"] as JArray;
+                        if (arr == null || arr.Count == 0) break;
+
+                        CollectIssues(arr, rawIssues);
+                        int totalCount = root["total_count"]?.Value<int>() ?? rawIssues.Count;
+                        offset += arr.Count;
+                        if (offset >= totalCount) break;
+                    }
+
+                    var filtered = new List<RedmineIssueItem>();
+                    foreach (var issueObj in rawIssues)
+                    {
+                        if (!TryParseIssueItem(issueObj, baseUrl, trackerName, moduleCfId, out var item, out string issueProjectName))
+                        {
+                            continue;
+                        }
+
+                        if (!string.IsNullOrEmpty(singleKw) &&
+                            item.ModuleValue.IndexOf(singleKw, StringComparison.OrdinalIgnoreCase) < 0)
+                        {
+                            continue;
+                        }
+
+                        if (string.IsNullOrEmpty(multiResult.ProjectName) && !string.IsNullOrEmpty(issueProjectName))
+                        {
+                            multiResult.ProjectName = issueProjectName;
+                        }
+
+                        filtered.Add(item);
+                    }
+
+                    multiResult.AllIssues = filtered;
+                    if (!string.IsNullOrEmpty(singleKw))
+                    {
+                        var summary = new RedmineModuleSummaryItem
+                        {
+                            ModuleKeyword = singleKw,
+                            TotalOpenQaCount = filtered.Count,
+                            RedmineFilterUrl = multiResult.PrimaryRedmineFilterUrl,
+                            Issues = filtered
+                        };
+                        foreach (var item in filtered)
+                        {
+                            IncrementModuleSummaryCount(item.StatusName, summary);
+                        }
+                        multiResult.ModuleSummaries.Add(summary);
+                    }
+                }
+                else
+                {
+                    string firstPageUrl = BuildQueryIssuesApiUrl(
+                        baseUrl,
+                        projectId,
+                        trackerId,
+                        statusParam,
+                        query.VersionId,
+                        query.AssigneeId,
+                        query.UpdatedSince,
+                        moduleCfId,
+                        string.Empty,
+                        pageSize,
+                        0);
+
+                    var (okFirst, statusFirst, bodyFirst, errFirst) = await SendGetAsync(firstPageUrl, apiKey).ConfigureAwait(false);
+                    if (!okFirst)
+                    {
+                        multiResult.Success = false;
+                        multiResult.ErrorMessage = FormatHttpError(statusFirst, errFirst);
+                        return multiResult;
+                    }
+
+                    var firstRoot = JObject.Parse(bodyFirst);
+                    int totalCount = firstRoot["total_count"]?.Value<int>() ?? 0;
+
+                    if (totalCount <= pageSize * maxPages)
+                    {
+                        var rawIssues = new List<JObject>();
+                        CollectIssues(firstRoot["issues"] as JArray, rawIssues);
+
+                        int offset = rawIssues.Count;
+                        for (int page = 1; page < maxPages && offset < totalCount; page++)
+                        {
+                            string nextUrl = BuildQueryIssuesApiUrl(
+                                baseUrl,
+                                projectId,
+                                trackerId,
+                                statusParam,
+                                query.VersionId,
+                                query.AssigneeId,
+                                query.UpdatedSince,
+                                moduleCfId,
+                                string.Empty,
+                                pageSize,
+                                offset);
+
+                            var (ok, statusCode, body, err) = await SendGetAsync(nextUrl, apiKey).ConfigureAwait(false);
+                            if (!ok)
+                            {
+                                multiResult.Success = false;
+                                multiResult.ErrorMessage = FormatHttpError(statusCode, err);
+                                return multiResult;
+                            }
+
+                            var root = JObject.Parse(body);
+                            var arr = root["issues"] as JArray;
+                            if (arr == null || arr.Count == 0) break;
+
+                            CollectIssues(arr, rawIssues);
+                            offset += arr.Count;
+                        }
+
+                        var allMatched = new List<RedmineIssueItem>();
+                        foreach (var issueObj in rawIssues)
+                        {
+                            if (!TryParseIssueItem(issueObj, baseUrl, trackerName, moduleCfId, out var item, out string issueProjectName))
+                            {
+                                continue;
+                            }
+
+                            if (string.IsNullOrEmpty(multiResult.ProjectName) && !string.IsNullOrEmpty(issueProjectName))
+                            {
+                                multiResult.ProjectName = issueProjectName;
+                            }
+
+                            allMatched.Add(item);
+                        }
+
+                        var uniqueAllIssues = new Dictionary<int, RedmineIssueItem>();
+                        foreach (var kw in keywordList)
+                        {
+                            var summary = new RedmineModuleSummaryItem
+                            {
+                                ModuleKeyword = kw,
+                                RedmineFilterUrl = BuildWebFilterUrl(
+                                    baseUrl, projectId, trackerId, moduleCfId, kw,
+                                    query.StatusFilter, query.VersionId, query.AssigneeId, query.UpdatedSince)
+                            };
+
+                            foreach (var item in allMatched)
+                            {
+                                if (item.ModuleValue.IndexOf(kw, StringComparison.OrdinalIgnoreCase) < 0)
+                                {
+                                    continue;
+                                }
+
+                                summary.Issues.Add(item);
+                                IncrementModuleSummaryCount(item.StatusName, summary);
+                                if (!uniqueAllIssues.ContainsKey(item.Id))
+                                {
+                                    uniqueAllIssues[item.Id] = item;
+                                }
+                            }
+
+                            summary.TotalOpenQaCount = summary.Issues.Count;
+                            multiResult.ModuleSummaries.Add(summary);
+                        }
+
+                        multiResult.AllIssues = uniqueAllIssues.Values
+                            .OrderByDescending(i => i.UpdatedOn ?? DateTime.MinValue)
+                            .ThenByDescending(i => i.Id)
+                            .ToList();
+                    }
+                    else
+                    {
+                        using var gate = new SemaphoreSlim(4, 4);
+                        var tasks = keywordList.Select(async kw =>
+                        {
+                            await gate.WaitAsync().ConfigureAwait(false);
+                            try
+                            {
+                                var subQuery = new RedmineIssueQuery
+                                {
+                                    TrackerId = trackerId,
+                                    TrackerName = trackerName,
+                                    StatusFilter = query.StatusFilter,
+                                    VersionId = query.VersionId,
+                                    AssigneeId = query.AssigneeId,
+                                    UpdatedSince = query.UpdatedSince,
+                                    ModuleKeywords = new List<string> { kw }
+                                };
+                                return await SearchIssuesAsync(config, subQuery).ConfigureAwait(false);
+                            }
+                            finally
+                            {
+                                gate.Release();
+                            }
+                        }).ToArray();
+
+                        var perModuleResults = await Task.WhenAll(tasks).ConfigureAwait(false);
+                        var firstFailure = perModuleResults.FirstOrDefault(r => !r.Success);
+                        if (firstFailure != null && perModuleResults.All(r => !r.Success))
+                        {
+                            multiResult.Success = false;
+                            multiResult.ErrorMessage = firstFailure.ErrorMessage;
+                            return multiResult;
+                        }
+
+                        var uniqueAllIssues = new Dictionary<int, RedmineIssueItem>();
+                        foreach (var sub in perModuleResults)
+                        {
+                            if (string.IsNullOrEmpty(multiResult.ProjectName) && !string.IsNullOrEmpty(sub.ProjectName))
+                            {
+                                multiResult.ProjectName = sub.ProjectName;
+                            }
+
+                            if (sub.ModuleSummaries.Count > 0)
+                            {
+                                multiResult.ModuleSummaries.Add(sub.ModuleSummaries[0]);
+                            }
+
+                            foreach (var item in sub.AllIssues)
+                            {
+                                if (!uniqueAllIssues.ContainsKey(item.Id))
+                                {
+                                    uniqueAllIssues[item.Id] = item;
+                                }
+                            }
+                        }
+
+                        multiResult.AllIssues = uniqueAllIssues.Values
+                            .OrderByDescending(i => i.UpdatedOn ?? DateTime.MinValue)
+                            .ThenByDescending(i => i.Id)
+                            .ToList();
+                    }
+                }
+
+                if (string.IsNullOrEmpty(multiResult.ProjectName))
+                {
+                    multiResult.ProjectName = projectId;
+                }
+
+                foreach (var item in multiResult.AllIssues)
+                {
+                    if (string.Equals(item.StatusName, "Confirmed", StringComparison.OrdinalIgnoreCase))
+                    {
+                        multiResult.TotalConfirmedCount++;
+                    }
+                    else if (string.Equals(item.StatusName, "Feedback", StringComparison.OrdinalIgnoreCase))
+                    {
+                        multiResult.TotalFeedbackCount++;
+                    }
+                    else if (string.Equals(item.StatusName, "Resolved", StringComparison.OrdinalIgnoreCase))
+                    {
+                        multiResult.TotalResolvedCount++;
+                    }
+                    else
+                    {
+                        multiResult.TotalOtherOpenCount++;
+                    }
+                }
+
+                multiResult.TotalOpenQaCount = multiResult.AllIssues.Count;
+                multiResult.Success = true;
+                return multiResult;
+            }
+            catch (Exception ex)
+            {
+                multiResult.Success = false;
+                multiResult.ErrorMessage = ex.Message;
+                return multiResult;
+            }
+        }
+
         private static bool TryParseIssueItem(
             JObject issueObj,
             string baseUrl,
@@ -796,7 +1312,8 @@ namespace ExcelSupport.Services
             issueProjectName = string.Empty;
 
             string issueTrackerName = issueObj["tracker"]?["name"]?.ToString() ?? string.Empty;
-            if (!string.Equals(issueTrackerName, trackerName, StringComparison.OrdinalIgnoreCase))
+            if (!string.IsNullOrWhiteSpace(trackerName) &&
+                !string.Equals(issueTrackerName, trackerName, StringComparison.OrdinalIgnoreCase))
             {
                 return false;
             }
@@ -828,16 +1345,32 @@ namespace ExcelSupport.Services
             int issueId = issueObj["id"]?.Value<int>() ?? 0;
             string statusName = issueObj["status"]?["name"]?.ToString() ?? string.Empty;
             bool isClosed = issueObj["status"]?["is_closed"]?.Value<bool>() ?? false;
+            string priorityName = issueObj["priority"]?["name"]?.ToString() ?? string.Empty;
+            string versionName = issueObj["fixed_version"]?["name"]?.ToString() ?? string.Empty;
+            string categoryName = issueObj["category"]?["name"]?.ToString() ?? string.Empty;
+            int doneRatio = issueObj["done_ratio"]?.Value<int>() ?? 0;
             string subject = issueObj["subject"]?.ToString() ?? string.Empty;
+            string description = issueObj["description"]?.ToString() ?? string.Empty;
             string assignee = issueObj["assigned_to"]?["name"]?.ToString() ?? string.Empty;
             string author = issueObj["author"]?["name"]?.ToString() ?? string.Empty;
             issueProjectName = issueObj["project"]?["name"]?.ToString() ?? string.Empty;
 
             DateTime? updatedOn = null;
-            string updatedRaw = issueObj["updated_on"]?.ToString() ?? string.Empty;
-            if (DateTime.TryParse(updatedRaw, out var parsedDate))
+            if (DateTime.TryParse(issueObj["updated_on"]?.ToString() ?? string.Empty, out var parsedUpdated))
             {
-                updatedOn = parsedDate.ToLocalTime();
+                updatedOn = parsedUpdated.ToLocalTime();
+            }
+
+            DateTime? createdOn = null;
+            if (DateTime.TryParse(issueObj["created_on"]?.ToString() ?? string.Empty, out var parsedCreated))
+            {
+                createdOn = parsedCreated.ToLocalTime();
+            }
+
+            DateTime? dueDate = null;
+            if (DateTime.TryParse(issueObj["due_date"]?.ToString() ?? string.Empty, out var parsedDue))
+            {
+                dueDate = parsedDue;
             }
 
             item = new RedmineIssueItem
@@ -846,11 +1379,18 @@ namespace ExcelSupport.Services
                 TrackerName = issueTrackerName,
                 StatusName = statusName,
                 IsClosed = isClosed,
+                PriorityName = priorityName,
+                VersionName = versionName,
+                CategoryName = categoryName,
+                DoneRatio = doneRatio,
                 Subject = subject,
+                Description = description,
                 ModuleValue = moduleVal,
                 QaNo = qaNoVal,
                 AssigneeName = assignee,
                 AuthorName = author,
+                CreatedOn = createdOn,
+                DueDate = dueDate,
                 UpdatedOn = updatedOn,
                 IssueUrl = $"{baseUrl}/issues/{issueId}"
             };
@@ -958,6 +1498,56 @@ namespace ExcelSupport.Services
             return url;
         }
 
+        private static string BuildQueryIssuesApiUrl(
+            string baseUrl,
+            string projectId,
+            int? trackerId,
+            string statusParam,
+            int? versionId,
+            int? assigneeId,
+            DateTime? updatedSince,
+            int moduleCfId,
+            string moduleKeyword,
+            int limit,
+            int offset)
+        {
+            string url = $"{baseUrl}/issues.json" +
+                         $"?project_id={Uri.EscapeDataString(projectId)}" +
+                         $"&status_id={Uri.EscapeDataString(statusParam)}" +
+                         $"&sort=updated_on:desc" +
+                         $"&limit={limit}&offset={offset}";
+
+            if (trackerId.HasValue)
+            {
+                url += $"&tracker_id={trackerId.Value}";
+            }
+
+            if (versionId.HasValue)
+            {
+                url += $"&fixed_version_id={versionId.Value}";
+            }
+
+            if (assigneeId.HasValue)
+            {
+                url += $"&assigned_to_id={assigneeId.Value}";
+            }
+
+            if (updatedSince.HasValue)
+            {
+                url += $"&updated_on=%3E%3D{updatedSince.Value:yyyy-MM-dd}";
+            }
+
+            if (!string.IsNullOrWhiteSpace(moduleKeyword))
+            {
+                url += $"&set_filter=1" +
+                       $"&f[]=cf_{moduleCfId}" +
+                       $"&op[cf_{moduleCfId}]=~" +
+                       $"&v[cf_{moduleCfId}][]={Uri.EscapeDataString(moduleKeyword)}";
+            }
+
+            return url;
+        }
+
         public static string BuildWebFilterUrl(
             string baseUrl,
             string projectId,
@@ -965,13 +1555,49 @@ namespace ExcelSupport.Services
             int moduleCfId,
             string moduleKeyword)
         {
+            return BuildWebFilterUrl(baseUrl, projectId, trackerId, moduleCfId, moduleKeyword, RedmineStatusFilter.Open, null, null, null);
+        }
+
+        public static string BuildWebFilterUrl(
+            string baseUrl,
+            string projectId,
+            int? trackerId,
+            int moduleCfId,
+            string moduleKeyword,
+            RedmineStatusFilter statusFilter,
+            int? versionId,
+            int? assigneeId,
+            DateTime? updatedSince)
+        {
             string url = $"{baseUrl}/projects/{Uri.EscapeDataString(projectId)}/issues" +
-                         $"?utf8=%E2%9C%93&set_filter=1" +
-                         $"&f[]=status_id&op[status_id]=o";
+                         $"?utf8=%E2%9C%93&set_filter=1";
+
+            string statusOp = statusFilter switch
+            {
+                RedmineStatusFilter.Closed => "c",
+                RedmineStatusFilter.All => "*",
+                _ => "o"
+            };
+            url += $"&f[]=status_id&op[status_id]={Uri.EscapeDataString(statusOp)}";
 
             if (trackerId.HasValue)
             {
                 url += $"&f[]=tracker_id&op[tracker_id]=%3D&v[tracker_id][]={trackerId.Value}";
+            }
+
+            if (versionId.HasValue)
+            {
+                url += $"&f[]=fixed_version_id&op[fixed_version_id]=%3D&v[fixed_version_id][]={versionId.Value}";
+            }
+
+            if (assigneeId.HasValue)
+            {
+                url += $"&f[]=assigned_to_id&op[assigned_to_id]=%3D&v[assigned_to_id][]={assigneeId.Value}";
+            }
+
+            if (updatedSince.HasValue)
+            {
+                url += $"&f[]=updated_on&op[updated_on]=%3E%3D&v[updated_on][]={updatedSince.Value:yyyy-MM-dd}";
             }
 
             if (!string.IsNullOrWhiteSpace(moduleKeyword))

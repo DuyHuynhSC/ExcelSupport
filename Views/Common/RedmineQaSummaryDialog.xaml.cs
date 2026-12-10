@@ -34,6 +34,14 @@ namespace ExcelSupport.Views
 
         private ProjectProfile _profile;
         private RedmineMultiModuleSearchResult? _lastResult;
+        private bool _hasAppliedDefaultTracker = false;
+
+        private sealed class FilterComboOption<T>
+        {
+            public T Value { get; set; } = default!;
+            public string Label { get; set; } = string.Empty;
+            public override string ToString() => Label;
+        }
 
         public RedmineQaSummaryDialog(ProjectProfile profile, IEnumerable<string> keywords, bool isDarkTheme)
         {
@@ -41,10 +49,11 @@ namespace ExcelSupport.Views
             _profile = profile;
             IsDarkTheme = isDarkTheme;
 
+            InitializeStaticFilterCombos();
             txtProfileInfo.Text = $"[{profile.Name}]";
             txtKeyword.Text = FormatKeywordsText(keywords);
 
-            Loaded += async (s, e) => await RunSearchAsync();
+            Loaded += async (s, e) => await InitializeAndSearchAsync();
             Closed += (s, e) =>
             {
                 if (ReferenceEquals(_currentInstance, this))
@@ -75,7 +84,7 @@ namespace ExcelSupport.Views
                     _currentInstance.txtProfileInfo.Text = $"[{profile.Name}]";
                     _currentInstance.txtKeyword.Text = formatted;
                     _currentInstance.Activate();
-                    _ = _currentInstance.RunSearchAsync();
+                    _ = _currentInstance.InitializeAndSearchAsync();
                     return;
                 }
 
@@ -114,27 +123,120 @@ namespace ExcelSupport.Views
             return string.Join(", ", cleaned);
         }
 
+        private void InitializeStaticFilterCombos()
+        {
+            cboStatus.ItemsSource = new List<FilterComboOption<RedmineStatusFilter>>
+            {
+                new FilterComboOption<RedmineStatusFilter> { Value = RedmineStatusFilter.Open, Label = LocalizationService.Get("Redmine_StatusOpen", "Open") },
+                new FilterComboOption<RedmineStatusFilter> { Value = RedmineStatusFilter.Closed, Label = LocalizationService.Get("Redmine_StatusClosed", "Closed") },
+                new FilterComboOption<RedmineStatusFilter> { Value = RedmineStatusFilter.All, Label = LocalizationService.Get("Redmine_OptAll", "Tất cả") }
+            };
+            cboStatus.SelectedIndex = 0;
+
+            cboUpdatedRange.ItemsSource = new List<FilterComboOption<int>>
+            {
+                new FilterComboOption<int> { Value = 0, Label = LocalizationService.Get("Redmine_OptAll", "Tất cả") },
+                new FilterComboOption<int> { Value = 7, Label = LocalizationService.Get("Redmine_Days7", "7 ngày") },
+                new FilterComboOption<int> { Value = 30, Label = LocalizationService.Get("Redmine_Days30", "30 ngày") },
+                new FilterComboOption<int> { Value = 90, Label = LocalizationService.Get("Redmine_Days90", "90 ngày") }
+            };
+            cboUpdatedRange.SelectedIndex = 0;
+
+            string allLabel = LocalizationService.Get("Redmine_OptAll", "Tất cả");
+            cboTracker.ItemsSource = new List<RedmineLookupItem> { new RedmineLookupItem { Id = 0, Name = allLabel } };
+            cboTracker.SelectedIndex = 0;
+            cboVersion.ItemsSource = new List<RedmineLookupItem> { new RedmineLookupItem { Id = 0, Name = allLabel } };
+            cboVersion.SelectedIndex = 0;
+            cboAssignee.ItemsSource = new List<RedmineLookupItem> { new RedmineLookupItem { Id = 0, Name = allLabel } };
+            cboAssignee.SelectedIndex = 0;
+        }
+
+        private async Task InitializeAndSearchAsync()
+        {
+            await LoadMetadataAsync(forceRefresh: false);
+            await RunSearchAsync();
+        }
+
+        private async Task LoadMetadataAsync(bool forceRefresh)
+        {
+            try
+            {
+                btnRefreshMeta.IsEnabled = false;
+                var meta = await RedmineService.FetchProjectMetadataAsync(_profile.RedmineConnection, forceRefresh);
+                string allLabel = LocalizationService.Get("Redmine_OptAll", "Tất cả");
+
+                int? prevTrackerId = (cboTracker.SelectedItem as RedmineLookupItem)?.Id;
+                int? prevVersionId = (cboVersion.SelectedItem as RedmineLookupItem)?.Id;
+                int? prevAssigneeId = (cboAssignee.SelectedItem as RedmineLookupItem)?.Id;
+
+                var trackers = new List<RedmineLookupItem> { new RedmineLookupItem { Id = 0, Name = allLabel } };
+                trackers.AddRange(meta.Trackers);
+                cboTracker.ItemsSource = trackers;
+
+                if (!_hasAppliedDefaultTracker)
+                {
+                    _hasAppliedDefaultTracker = true;
+                    string defaultTracker = _profile.RedmineConnection.QaTrackerName?.Trim() ?? string.Empty;
+                    var matched = !string.IsNullOrEmpty(defaultTracker)
+                        ? trackers.FirstOrDefault(t => string.Equals(t.Name, defaultTracker, StringComparison.OrdinalIgnoreCase))
+                        : null;
+                    cboTracker.SelectedItem = matched ?? trackers[0];
+                }
+                else
+                {
+                    cboTracker.SelectedItem = trackers.FirstOrDefault(t => t.Id == (prevTrackerId ?? 0)) ?? trackers[0];
+                }
+
+                var versions = new List<RedmineLookupItem> { new RedmineLookupItem { Id = 0, Name = allLabel } };
+                versions.AddRange(meta.Versions);
+                cboVersion.ItemsSource = versions;
+                cboVersion.SelectedItem = versions.FirstOrDefault(v => v.Id == (prevVersionId ?? 0)) ?? versions[0];
+
+                var assignees = new List<RedmineLookupItem> { new RedmineLookupItem { Id = 0, Name = allLabel } };
+                assignees.AddRange(meta.Assignees);
+                cboAssignee.ItemsSource = assignees;
+                cboAssignee.SelectedItem = assignees.FirstOrDefault(a => a.Id == (prevAssigneeId ?? 0)) ?? assignees[0];
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[RedmineQaSummaryDialog.LoadMetadataAsync] Error: {ex.Message}");
+            }
+            finally
+            {
+                btnRefreshMeta.IsEnabled = true;
+            }
+        }
+
         private async Task RunSearchAsync()
         {
             var keywords = RedmineService.ParseKeywordsInput(txtKeyword.Text);
-            if (keywords.Count == 0)
-            {
-                pnlError.Visibility = Visibility.Visible;
-                txtErrorMsg.Text = LocalizationService.Get("Redmine_MsgEmptyKeyword");
-                return;
-            }
 
             try
             {
-                btnSearch.IsEnabled = false;
-                btnOpenRedmine.IsEnabled = false;
-                btnCopySummary.IsEnabled = false;
+                SetActionButtonsEnabled(false);
                 pnlLoading.Visibility = Visibility.Visible;
                 pnlError.Visibility = Visibility.Collapsed;
                 txtEmptyResult.Visibility = Visibility.Collapsed;
                 txtFooterStatus.Text = string.Empty;
 
-                var result = await RedmineService.SearchQaByModulesAsync(_profile.RedmineConnection, keywords);
+                var selectedTracker = cboTracker.SelectedItem as RedmineLookupItem;
+                var selectedStatus = (cboStatus.SelectedItem as FilterComboOption<RedmineStatusFilter>)?.Value ?? RedmineStatusFilter.Open;
+                var selectedVersion = cboVersion.SelectedItem as RedmineLookupItem;
+                var selectedAssignee = cboAssignee.SelectedItem as RedmineLookupItem;
+                int daysBack = (cboUpdatedRange.SelectedItem as FilterComboOption<int>)?.Value ?? 0;
+
+                var query = new RedmineIssueQuery
+                {
+                    TrackerId = (selectedTracker != null && selectedTracker.Id > 0) ? selectedTracker.Id : (int?)null,
+                    TrackerName = (selectedTracker != null && selectedTracker.Id > 0) ? selectedTracker.Name : string.Empty,
+                    StatusFilter = selectedStatus,
+                    VersionId = (selectedVersion != null && selectedVersion.Id > 0) ? selectedVersion.Id : (int?)null,
+                    AssigneeId = (selectedAssignee != null && selectedAssignee.Id > 0) ? selectedAssignee.Id : (int?)null,
+                    UpdatedSince = daysBack > 0 ? DateTime.Today.AddDays(-daysBack) : (DateTime?)null,
+                    ModuleKeywords = keywords
+                };
+
+                var result = await RedmineService.SearchIssuesAsync(_profile.RedmineConnection, query);
                 _lastResult = result;
 
                 if (!result.Success)
@@ -174,6 +276,8 @@ namespace ExcelSupport.Views
                 txtEmptyResult.Visibility = result.AllIssues.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
                 btnOpenRedmine.IsEnabled = !string.IsNullOrWhiteSpace(result.PrimaryRedmineFilterUrl);
                 btnCopySummary.IsEnabled = true;
+                btnExportNewSheet.IsEnabled = result.AllIssues.Count > 0;
+                btnSmartUpsert.IsEnabled = result.AllIssues.Count > 0;
             }
             catch (Exception ex)
             {
@@ -185,6 +289,37 @@ namespace ExcelSupport.Views
                 pnlLoading.Visibility = Visibility.Collapsed;
                 btnSearch.IsEnabled = true;
             }
+        }
+
+        private void SetActionButtonsEnabled(bool enabled)
+        {
+            btnSearch.IsEnabled = enabled;
+            btnOpenRedmine.IsEnabled = enabled;
+            btnCopySummary.IsEnabled = enabled;
+            btnExportNewSheet.IsEnabled = enabled;
+            btnSmartUpsert.IsEnabled = enabled;
+        }
+
+        private List<RedmineIssueItem> GetCurrentDisplayedIssues()
+        {
+            if (dgIssues.ItemsSource is IEnumerable<RedmineIssueItem> items)
+            {
+                return items.ToList();
+            }
+            return _lastResult?.AllIssues ?? new List<RedmineIssueItem>();
+        }
+
+        private RedmineExcelExportOptions BuildExportOptions()
+        {
+            var tracker = cboTracker.SelectedItem as RedmineLookupItem;
+            string trackerLabel = (tracker != null && tracker.Id > 0) ? tracker.Name : "Issues";
+            return new RedmineExcelExportOptions
+            {
+                HighlightChanges = chkHighlightChanges.IsChecked == true,
+                IncludeDescription = chkIncludeDescription.IsChecked == true,
+                IncludeInternalNoteColumns = true,
+                TrackerLabel = trackerLabel
+            };
         }
 
         private void UpdateCounts(int confirmed, int feedback, int resolved, int totalOpen)
@@ -234,6 +369,147 @@ namespace ExcelSupport.Views
         private async void BtnSearch_Click(object sender, RoutedEventArgs e)
         {
             await RunSearchAsync();
+        }
+
+        private async void BtnRefreshMeta_Click(object sender, RoutedEventArgs e)
+        {
+            await LoadMetadataAsync(forceRefresh: true);
+        }
+
+        private async void BtnExportNewSheet_Click(object sender, RoutedEventArgs e)
+        {
+            var issues = GetCurrentDisplayedIssues();
+            if (issues.Count == 0)
+            {
+                System.Windows.MessageBox.Show(
+                    this,
+                    LocalizationService.Get("Redmine_MsgNoIssuesFound"),
+                    LocalizationService.Get("Common_Notice", "Thông Báo"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
+
+            try
+            {
+                btnExportNewSheet.IsEnabled = false;
+                btnSmartUpsert.IsEnabled = false;
+                txtFooterStatus.Text = LocalizationService.Get("Redmine_MsgExporting", "Đang xuất dữ liệu ra Sheet Excel...");
+
+                var res = await RedmineExcelExportService.ExportToNewSheetAsync(issues, BuildExportOptions());
+                if (!res.Success)
+                {
+                    txtFooterStatus.Text = res.ErrorMessage;
+                    System.Windows.MessageBox.Show(
+                        this,
+                        res.ErrorMessage,
+                        LocalizationService.Get("Common_Notice", "Thông Báo"),
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
+
+                string msg = LocalizationService.Get("Redmine_ExportSuccessMsg", res.TargetSheetName, res.InsertedRows);
+                txtFooterStatus.Text = msg;
+                System.Windows.MessageBox.Show(
+                    this,
+                    msg,
+                    LocalizationService.Get("Common_Notice", "Thông Báo"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                txtFooterStatus.Text = ex.Message;
+                System.Windows.MessageBox.Show(
+                    this,
+                    ex.Message,
+                    LocalizationService.Get("Common_Notice", "Thông Báo"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+            finally
+            {
+                btnExportNewSheet.IsEnabled = issues.Count > 0;
+                btnSmartUpsert.IsEnabled = issues.Count > 0;
+            }
+        }
+
+        private async void BtnSmartUpsert_Click(object sender, RoutedEventArgs e)
+        {
+            var issues = GetCurrentDisplayedIssues();
+            if (issues.Count == 0)
+            {
+                System.Windows.MessageBox.Show(
+                    this,
+                    LocalizationService.Get("Redmine_MsgNoIssuesFound"),
+                    LocalizationService.Get("Common_Notice", "Thông Báo"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
+
+            string sheetName = RedmineExcelExportService.GetActiveSheetName();
+            if (string.IsNullOrWhiteSpace(sheetName)) sheetName = "ActiveSheet";
+
+            var confirm = System.Windows.MessageBox.Show(
+                this,
+                LocalizationService.Get("Redmine_UpsertConfirmMsg", sheetName, issues.Count),
+                LocalizationService.Get("Common_Notice", "Thông Báo"),
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+
+            if (confirm != MessageBoxResult.Yes) return;
+
+            try
+            {
+                btnExportNewSheet.IsEnabled = false;
+                btnSmartUpsert.IsEnabled = false;
+                txtFooterStatus.Text = LocalizationService.Get("Redmine_MsgUpserting", "Đang thực hiện Smart Upsert...");
+
+                var res = await RedmineExcelExportService.SmartUpsertToActiveSheetAsync(issues, BuildExportOptions());
+                if (!res.Success)
+                {
+                    txtFooterStatus.Text = res.ErrorMessage;
+                    System.Windows.MessageBox.Show(
+                        this,
+                        res.ErrorMessage,
+                        LocalizationService.Get("Common_Notice", "Thông Báo"),
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
+
+                string msg = LocalizationService.Get(
+                    "Redmine_UpsertSuccessMsg",
+                    res.TargetSheetName,
+                    res.UpdatedRows,
+                    res.InsertedRows,
+                    res.UnchangedRows,
+                    res.UpdatedCells);
+                txtFooterStatus.Text = msg;
+                System.Windows.MessageBox.Show(
+                    this,
+                    msg,
+                    LocalizationService.Get("Common_Notice", "Thông Báo"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                txtFooterStatus.Text = ex.Message;
+                System.Windows.MessageBox.Show(
+                    this,
+                    ex.Message,
+                    LocalizationService.Get("Common_Notice", "Thông Báo"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+            finally
+            {
+                btnExportNewSheet.IsEnabled = issues.Count > 0;
+                btnSmartUpsert.IsEnabled = issues.Count > 0;
+            }
         }
 
         private async void TxtKeyword_KeyDown(object sender, WpfKeyEventArgs e)
