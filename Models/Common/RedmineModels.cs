@@ -81,6 +81,7 @@ namespace ExcelSupport.Models
         public string ModuleValue { get; set; } = string.Empty;
         public string PhaseFindBugRaw { get; set; } = string.Empty;
         public string PhaseFindBug { get; set; } = string.Empty;
+        public string BugCf27Raw { get; set; } = string.Empty;
         public string QaNo { get; set; } = string.Empty;
         public string AssigneeName { get; set; } = string.Empty;
         public string AuthorName { get; set; } = string.Empty;

@@ -28,6 +28,8 @@ namespace ExcelSupport.Services
             new ConcurrentDictionary<string, RedmineProjectMetadata>(StringComparer.OrdinalIgnoreCase);
 
         public const int PhaseFindBugCustomFieldId = 14;
+        public const int BugFilterCustomFieldId = 27;
+        public const string BugFilterCustomFieldValue = "0";
 
         private static readonly Dictionary<string, string> PhaseFindBugMap =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -947,6 +949,7 @@ namespace ExcelSupport.Services
             };
 
             string phaseVal = query.PhaseFindBugValue?.Trim() ?? string.Empty;
+            bool filterBugCf27 = IsBugTracker(trackerName);
 
             multiResult.PrimaryRedmineFilterUrl = BuildWebFilterUrl(
                 baseUrl,
@@ -958,7 +961,8 @@ namespace ExcelSupport.Services
                 query.VersionId,
                 query.AssigneeId,
                 query.UpdatedSince,
-                phaseVal);
+                phaseVal,
+                filterBugCf27);
 
             try
             {
@@ -985,7 +989,8 @@ namespace ExcelSupport.Services
                             singleKw,
                             pageSize,
                             offset,
-                            phaseVal);
+                            phaseVal,
+                            filterBugCf27);
 
                         var (ok, statusCode, body, err) = await SendGetAsync(queryUrl, apiKey).ConfigureAwait(false);
                         if (!ok)
@@ -1019,7 +1024,8 @@ namespace ExcelSupport.Services
                             continue;
                         }
 
-                        if (!MatchesPhaseFindBugFilter(item, phaseVal))
+                        if (!MatchesPhaseFindBugFilter(item, phaseVal) ||
+                            !MatchesBugCf27Filter(item, filterBugCf27))
                         {
                             continue;
                         }
@@ -1063,7 +1069,8 @@ namespace ExcelSupport.Services
                         string.Empty,
                         pageSize,
                         0,
-                        phaseVal);
+                        phaseVal,
+                        filterBugCf27);
 
                     var (okFirst, statusFirst, bodyFirst, errFirst) = await SendGetAsync(firstPageUrl, apiKey).ConfigureAwait(false);
                     if (!okFirst)
@@ -1096,7 +1103,8 @@ namespace ExcelSupport.Services
                                 string.Empty,
                                 pageSize,
                                 offset,
-                                phaseVal);
+                                phaseVal,
+                                filterBugCf27);
 
                             var (ok, statusCode, body, err) = await SendGetAsync(nextUrl, apiKey).ConfigureAwait(false);
                             if (!ok)
@@ -1122,7 +1130,8 @@ namespace ExcelSupport.Services
                                 continue;
                             }
 
-                            if (!MatchesPhaseFindBugFilter(item, phaseVal))
+                            if (!MatchesPhaseFindBugFilter(item, phaseVal) ||
+                                !MatchesBugCf27Filter(item, filterBugCf27))
                             {
                                 continue;
                             }
@@ -1143,7 +1152,7 @@ namespace ExcelSupport.Services
                                 ModuleKeyword = kw,
                                 RedmineFilterUrl = BuildWebFilterUrl(
                                     baseUrl, projectId, trackerId, moduleCfId, kw,
-                                    query.StatusFilter, query.VersionId, query.AssigneeId, query.UpdatedSince, phaseVal)
+                                    query.StatusFilter, query.VersionId, query.AssigneeId, query.UpdatedSince, phaseVal, filterBugCf27)
                             };
 
                             foreach (var item in allMatched)
@@ -1293,6 +1302,7 @@ namespace ExcelSupport.Services
             string moduleVal = string.Empty;
             string qaNoVal = string.Empty;
             string phaseFindBugRaw = string.Empty;
+            string bugCf27Raw = string.Empty;
             var customFields = issueObj["custom_fields"] as JArray;
             if (customFields != null)
             {
@@ -1311,6 +1321,10 @@ namespace ExcelSupport.Services
                              cfName.IndexOf("Phase find bug", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
                         phaseFindBugRaw = cfVal;
+                    }
+                    else if (cfId == BugFilterCustomFieldId)
+                    {
+                        bugCf27Raw = cfVal;
                     }
                     else if (string.IsNullOrEmpty(qaNoVal) &&
                              cfName.IndexOf("Q&A", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -1366,6 +1380,7 @@ namespace ExcelSupport.Services
                 ModuleValue = moduleVal,
                 PhaseFindBugRaw = phaseFindBugRaw,
                 PhaseFindBug = ResolvePhaseFindBugLabel(phaseFindBugRaw),
+                BugCf27Raw = bugCf27Raw,
                 QaNo = qaNoVal,
                 AssigneeName = assignee,
                 AuthorName = author,
@@ -1478,6 +1493,15 @@ namespace ExcelSupport.Services
             return url;
         }
 
+        private static bool IsBugTracker(string? trackerName) =>
+            string.Equals(trackerName?.Trim(), "Bug", StringComparison.OrdinalIgnoreCase);
+
+        private static bool MatchesBugCf27Filter(RedmineIssueItem item, bool filterBugCf27)
+        {
+            if (!filterBugCf27) return true;
+            return string.Equals(item.BugCf27Raw?.Trim(), BugFilterCustomFieldValue, StringComparison.OrdinalIgnoreCase);
+        }
+
         private static bool MatchesPhaseFindBugFilter(RedmineIssueItem item, string phaseValue)
         {
             if (string.IsNullOrWhiteSpace(phaseValue)) return true;
@@ -1500,7 +1524,8 @@ namespace ExcelSupport.Services
             string moduleKeyword,
             int limit,
             int offset,
-            string phaseFindBugValue = "")
+            string phaseFindBugValue = "",
+            bool filterBugCf27 = false)
         {
             string url = $"{baseUrl}/issues.json" +
                          $"?project_id={Uri.EscapeDataString(projectId)}" +
@@ -1530,7 +1555,7 @@ namespace ExcelSupport.Services
 
             bool hasModule = !string.IsNullOrWhiteSpace(moduleKeyword);
             bool hasPhase = !string.IsNullOrWhiteSpace(phaseFindBugValue);
-            if (hasModule || hasPhase)
+            if (hasModule || hasPhase || filterBugCf27)
             {
                 url += "&set_filter=1";
             }
@@ -1551,6 +1576,15 @@ namespace ExcelSupport.Services
                        $"&cf_{PhaseFindBugCustomFieldId}={escapedPhase}";
             }
 
+            if (filterBugCf27)
+            {
+                string escapedVal = Uri.EscapeDataString(BugFilterCustomFieldValue);
+                url += $"&f[]=cf_{BugFilterCustomFieldId}" +
+                       $"&op[cf_{BugFilterCustomFieldId}]=%3D" +
+                       $"&v[cf_{BugFilterCustomFieldId}][]={escapedVal}" +
+                       $"&cf_{BugFilterCustomFieldId}={escapedVal}";
+            }
+
             return url;
         }
 
@@ -1561,7 +1595,7 @@ namespace ExcelSupport.Services
             int moduleCfId,
             string moduleKeyword)
         {
-            return BuildWebFilterUrl(baseUrl, projectId, trackerId, moduleCfId, moduleKeyword, RedmineStatusFilter.Open, null, null, null, string.Empty);
+            return BuildWebFilterUrl(baseUrl, projectId, trackerId, moduleCfId, moduleKeyword, RedmineStatusFilter.Open, null, null, null, string.Empty, false);
         }
 
         public static string BuildWebFilterUrl(
@@ -1574,7 +1608,8 @@ namespace ExcelSupport.Services
             int? versionId,
             int? assigneeId,
             DateTime? updatedSince,
-            string phaseFindBugValue = "")
+            string phaseFindBugValue = "",
+            bool filterBugCf27 = false)
         {
             string url = $"{baseUrl}/projects/{Uri.EscapeDataString(projectId)}/issues" +
                          $"?utf8=%E2%9C%93&set_filter=1";
@@ -1615,6 +1650,11 @@ namespace ExcelSupport.Services
             if (!string.IsNullOrWhiteSpace(phaseFindBugValue))
             {
                 url += $"&f[]=cf_{PhaseFindBugCustomFieldId}&op[cf_{PhaseFindBugCustomFieldId}]=%3D&v[cf_{PhaseFindBugCustomFieldId}][]={Uri.EscapeDataString(phaseFindBugValue)}";
+            }
+
+            if (filterBugCf27)
+            {
+                url += $"&f[]=cf_{BugFilterCustomFieldId}&op[cf_{BugFilterCustomFieldId}]=%3D&v[cf_{BugFilterCustomFieldId}][]={Uri.EscapeDataString(BugFilterCustomFieldValue)}";
             }
 
             return url;
