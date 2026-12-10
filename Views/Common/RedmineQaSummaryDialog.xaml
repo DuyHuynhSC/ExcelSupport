@@ -270,9 +270,14 @@
                         <ComboBox x:Name="cboAssignee" Style="{StaticResource FilterComboStyle}" MinWidth="140" DisplayMemberPath="Name"/>
                     </StackPanel>
 
-                    <StackPanel Orientation="Horizontal" Margin="0,2,0,2">
+                    <StackPanel Orientation="Horizontal" Margin="0,2,12,2">
                         <TextBlock Text="{loc:Loc Redmine_FilterUpdated}" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <ComboBox x:Name="cboUpdatedRange" Style="{StaticResource FilterComboStyle}" MinWidth="110"/>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,2,0,2">
+                        <TextBlock Text="{loc:Loc Redmine_FilterPhaseFindBug}" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="cboPhaseFindBug" Style="{StaticResource FilterComboStyle}" MinWidth="150"/>
                     </StackPanel>
                 </WrapPanel>
             </Grid>
@@ -520,6 +525,7 @@
                         <DataGridTextColumn Header="{loc:Loc Redmine_ColStatus}" Binding="{Binding StatusName}" Width="98"/>
                         <DataGridTextColumn Header="{loc:Loc Redmine_ColPriority}" Binding="{Binding PriorityName}" Width="78"/>
                         <DataGridTextColumn Header="{loc:Loc Redmine_ColModule}" Binding="{Binding ModuleValue}" Width="140"/>
+                        <DataGridTextColumn Header="{loc:Loc Redmine_ColPhaseFindBug}" Binding="{Binding PhaseFindBug}" Width="125"/>
                         <DataGridTextColumn Header="{loc:Loc Redmine_ColSubject}" Binding="{Binding Subject}" Width="*"/>
                         <DataGridTextColumn Header="{loc:Loc Redmine_ColVersion}" Binding="{Binding VersionName}" Width="100"/>
                         <DataGridTextColumn Header="{loc:Loc Redmine_ColAssignee}" Binding="{Binding AssigneeName}" Width="110"/>

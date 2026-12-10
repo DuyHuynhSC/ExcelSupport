@@ -142,6 +142,16 @@ namespace ExcelSupport.Views
             };
             cboUpdatedRange.SelectedIndex = 0;
 
+            cboPhaseFindBug.ItemsSource = new List<FilterComboOption<string>>
+            {
+                new FilterComboOption<string> { Value = string.Empty, Label = LocalizationService.Get("Redmine_OptAll", "Tất cả") },
+                new FilterComboOption<string> { Value = "8", Label = "Review Detail Design" },
+                new FilterComboOption<string> { Value = "11", Label = "UT" },
+                new FilterComboOption<string> { Value = "17", Label = "Testing Before Delivery" },
+                new FilterComboOption<string> { Value = "29", Label = "Testing of Customer" }
+            };
+            cboPhaseFindBug.SelectedIndex = 0;
+
             string allLabel = LocalizationService.Get("Redmine_OptAll", "Tất cả");
             cboTracker.ItemsSource = new List<RedmineLookupItem> { new RedmineLookupItem { Id = 0, Name = allLabel } };
             cboTracker.SelectedIndex = 0;
@@ -224,6 +234,7 @@ namespace ExcelSupport.Views
                 var selectedVersion = cboVersion.SelectedItem as RedmineLookupItem;
                 var selectedAssignee = cboAssignee.SelectedItem as RedmineLookupItem;
                 int daysBack = (cboUpdatedRange.SelectedItem as FilterComboOption<int>)?.Value ?? 0;
+                string phaseFindBugVal = (cboPhaseFindBug.SelectedItem as FilterComboOption<string>)?.Value ?? string.Empty;
 
                 var query = new RedmineIssueQuery
                 {
@@ -233,6 +244,7 @@ namespace ExcelSupport.Views
                     VersionId = (selectedVersion != null && selectedVersion.Id > 0) ? selectedVersion.Id : (int?)null,
                     AssigneeId = (selectedAssignee != null && selectedAssignee.Id > 0) ? selectedAssignee.Id : (int?)null,
                     UpdatedSince = daysBack > 0 ? DateTime.Today.AddDays(-daysBack) : (DateTime?)null,
+                    PhaseFindBugValue = phaseFindBugVal,
                     ModuleKeywords = keywords
                 };
 

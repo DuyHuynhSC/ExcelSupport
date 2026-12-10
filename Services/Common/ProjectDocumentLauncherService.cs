@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using ExcelSupport.Helpers;
 using ExcelSupport.Host;
 using ExcelSupport.Models;
 using ExcelSupport.Views;
@@ -96,42 +97,16 @@ namespace ExcelSupport.Services
 
             try
             {
-                var selection = app.Selection as Microsoft.Office.Interop.Excel.Range;
-                if (selection != null)
+                var visibleRows = ClipboardBridge.ExtractVisibleSelectionValues(app);
+                int totalCells = 0;
+                foreach (var row in visibleRows)
                 {
-                    int totalCells = 0;
-                    foreach (Microsoft.Office.Interop.Excel.Range area in selection.Areas)
+                    if (totalCells >= 500) break;
+                    foreach (var cellVal in row)
                     {
-                        int rowCount = 1;
-                        int colCount = 1;
-                        try { rowCount = area.Rows.Count; } catch { }
-                        try { colCount = area.Columns.Count; } catch { }
-
-                        object? rawValues = null;
-                        try { rawValues = area.Value2; } catch { }
-                        if (rawValues == null)
-                        {
-                            try { rawValues = area.Value; } catch { }
-                        }
-
-                        if (rawValues is object[,] valArray)
-                        {
-                            for (int r = 1; r <= rowCount && totalCells < 500; r++)
-                            {
-                                for (int c = 1; c <= colCount && totalCells < 500; c++)
-                                {
-                                    AddText(valArray[r, c]);
-                                    totalCells++;
-                                }
-                            }
-                        }
-                        else if (rawValues != null)
-                        {
-                            AddText(rawValues);
-                            totalCells++;
-                        }
-
                         if (totalCells >= 500) break;
+                        AddText(cellVal);
+                        totalCells++;
                     }
                 }
             }
@@ -140,15 +115,26 @@ namespace ExcelSupport.Services
                 Debug.WriteLine($"[ExtractKeywordsFromSelection] Error: {ex.Message}");
             }
 
-            // Fallback nếu Selection không trích xuất được từ khóa nào
+            // Fallback nếu Selection không phải Range hoặc không trích xuất được từ khóa nào
             if (keywords.Count == 0)
             {
                 try
                 {
                     if (app.ActiveCell != null)
                     {
-                        object? cellVal = app.ActiveCell.Value2 ?? app.ActiveCell.Value;
-                        AddText(cellVal);
+                        bool isHidden = false;
+                        try
+                        {
+                            isHidden = Convert.ToBoolean(app.ActiveCell.EntireRow.Hidden) ||
+                                       Convert.ToBoolean(app.ActiveCell.EntireColumn.Hidden);
+                        }
+                        catch { }
+
+                        if (!isHidden)
+                        {
+                            object? cellVal = app.ActiveCell.Value2 ?? app.ActiveCell.Value;
+                            AddText(cellVal);
+                        }
                     }
                 }
                 catch { }

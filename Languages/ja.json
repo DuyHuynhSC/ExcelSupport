@@ -1761,5 +1761,7 @@
   "Redmine_UpsertSuccessMsg": "Smart Upsert「{0}」完了: 更新 {1} 行（{4} セル）、新規追加 {2} 行、変更なし {3} 行。",
   "Redmine_ErrNoExcelApp": "有効な Excel インスタンスが見つかりません。",
   "Redmine_UpsertErrNoActiveSheet": "更新対象のアクティブシートが見つかりません。",
-  "Redmine_UpsertErrNoIdCol": "アクティブシートの先頭 5 行に #ID 列が見つかりません。「新規シート出力」を使うか、ヘッダー行に「#ID」を含めてください。"
+  "Redmine_UpsertErrNoIdCol": "アクティブシートの先頭 5 行に #ID 列が見つかりません。「新規シート出力」を使うか、ヘッダー行に「#ID」を含めてください。",
+  "Redmine_FilterPhaseFindBug": "Phase find bug:",
+  "Redmine_ColPhaseFindBug": "Phase Find Bug"
 }

@@ -1761,5 +1761,7 @@
   "Redmine_UpsertSuccessMsg": "Smart Upsert \"{0}\" completed: Updated {1} rows ({4} cells), Inserted {2} rows, Unchanged {3} rows.",
   "Redmine_ErrNoExcelApp": "No active Excel instance found.",
   "Redmine_UpsertErrNoActiveSheet": "No active worksheet found to update.",
-  "Redmine_UpsertErrNoIdCol": "Could not find an #ID column in the top 5 rows of the active sheet. Use 'Export New Sheet' or ensure the header row contains '#ID'."
+  "Redmine_UpsertErrNoIdCol": "Could not find an #ID column in the top 5 rows of the active sheet. Use 'Export New Sheet' or ensure the header row contains '#ID'.",
+  "Redmine_FilterPhaseFindBug": "Phase find bug:",
+  "Redmine_ColPhaseFindBug": "Phase Find Bug"
 }

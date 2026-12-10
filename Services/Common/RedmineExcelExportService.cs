@@ -30,6 +30,7 @@ namespace ExcelSupport.Services
             Status,
             Priority,
             Module,
+            PhaseFindBug,
             QaNo,
             Subject,
             Assignee,
@@ -61,6 +62,7 @@ namespace ExcelSupport.Services
             AddAliases(RedmineColumnField.Status, "status", "trạng thái", "ステータス");
             AddAliases(RedmineColumnField.Priority, "priority", "độ ưu tiên", "優先度");
             AddAliases(RedmineColumnField.Module, "module", "mô-đun", "モジュール");
+            AddAliases(RedmineColumnField.PhaseFindBug, "phase find bug", "phase", "giai đoạn phát hiện bug", "バグ検出工程");
             AddAliases(RedmineColumnField.QaNo, "q&a no", "qa no", "q&a", "số q&a", "q&a番号");
             AddAliases(RedmineColumnField.Subject, "subject", "tiêu đề", "題名");
             AddAliases(RedmineColumnField.Assignee, "assignee", "assigned to", "người xử lý", "担当者");
@@ -564,6 +566,7 @@ namespace ExcelSupport.Services
                 (RedmineColumnField.Status, "Status"),
                 (RedmineColumnField.Priority, "Priority"),
                 (RedmineColumnField.Module, "Module"),
+                (RedmineColumnField.PhaseFindBug, "Phase Find Bug"),
                 (RedmineColumnField.QaNo, "Q&A No"),
                 (RedmineColumnField.Subject, "Subject"),
                 (RedmineColumnField.Assignee, "Assignee"),
@@ -597,6 +600,7 @@ namespace ExcelSupport.Services
                 RedmineColumnField.Status => issue.StatusName ?? string.Empty,
                 RedmineColumnField.Priority => issue.PriorityName ?? string.Empty,
                 RedmineColumnField.Module => issue.ModuleValue ?? string.Empty,
+                RedmineColumnField.PhaseFindBug => issue.PhaseFindBug ?? string.Empty,
                 RedmineColumnField.QaNo => issue.QaNo ?? string.Empty,
                 RedmineColumnField.Subject => issue.Subject ?? string.Empty,
                 RedmineColumnField.Assignee => issue.AssigneeName ?? string.Empty,

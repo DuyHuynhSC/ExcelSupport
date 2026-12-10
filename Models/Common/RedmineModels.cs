@@ -79,6 +79,8 @@ namespace ExcelSupport.Models
         public string Subject { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
         public string ModuleValue { get; set; } = string.Empty;
+        public string PhaseFindBugRaw { get; set; } = string.Empty;
+        public string PhaseFindBug { get; set; } = string.Empty;
         public string QaNo { get; set; } = string.Empty;
         public string AssigneeName { get; set; } = string.Empty;
         public string AuthorName { get; set; } = string.Empty;
@@ -124,6 +126,7 @@ namespace ExcelSupport.Models
         public int? VersionId { get; set; }
         public int? AssigneeId { get; set; }
         public DateTime? UpdatedSince { get; set; }
+        public string PhaseFindBugValue { get; set; } = string.Empty;
         public List<string> ModuleKeywords { get; set; } = new List<string>();
     }
 

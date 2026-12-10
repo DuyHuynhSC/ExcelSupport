@@ -4,6 +4,9 @@ using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Office.Interop.Excel;
+using ExcelApp = Microsoft.Office.Interop.Excel.Application;
+using ExcelRange = Microsoft.Office.Interop.Excel.Range;
+using ExcelWorksheet = Microsoft.Office.Interop.Excel.Worksheet;
 
 namespace ExcelSupport.Helpers
 {
@@ -178,6 +181,172 @@ namespace ExcelSupport.Helpers
             }
 
             return (values, formulas, totalCells);
+        }
+
+        /// <summary>
+        /// Trích xuất giá trị các ô đang hiển thị (Visible Cells Only) từ Selection hiện tại của Excel.
+        /// Xử lý an toàn vùng chọn nhiều Area, vùng chọn 1 ô, và fallback kiểm tra Row/Column.Hidden nếu SpecialCells lỗi.
+        /// </summary>
+        public static List<List<object?>> ExtractVisibleSelectionValues(ExcelApp? app)
+        {
+            var result = new List<List<object?>>();
+            if (app == null) return result;
+
+            try
+            {
+                if (app.Selection is not ExcelRange selection) return result;
+
+                ExcelWorksheet? ws = null;
+                ExcelRange? usedRange = null;
+                try
+                {
+                    ws = selection.Worksheet;
+                    usedRange = ws?.UsedRange;
+                }
+                catch { }
+
+                var rowDict = new SortedDictionary<int, SortedDictionary<int, object?>>();
+
+                void AddCell(int r, int c, object? val)
+                {
+                    if (!rowDict.TryGetValue(r, out var cols))
+                    {
+                        cols = new SortedDictionary<int, object?>();
+                        rowDict[r] = cols;
+                    }
+                    cols[c] = val;
+                }
+
+                foreach (ExcelRange rawArea in selection.Areas)
+                {
+                    ExcelRange? area = rawArea;
+                    if (usedRange != null)
+                    {
+                        try
+                        {
+                            area = app.Intersect(rawArea, usedRange);
+                        }
+                        catch { }
+                    }
+
+                    if (area == null) continue;
+
+                    int rCount = 1;
+                    int cCount = 1;
+                    try { rCount = area.Rows.Count; } catch { }
+                    try { cCount = area.Columns.Count; } catch { }
+
+                    if (rCount == 1 && cCount == 1)
+                    {
+                        bool isHidden = false;
+                        try
+                        {
+                            isHidden = Convert.ToBoolean(area.EntireRow.Hidden) ||
+                                       Convert.ToBoolean(area.EntireColumn.Hidden);
+                        }
+                        catch { }
+
+                        if (!isHidden)
+                        {
+                            object? val = null;
+                            try { val = area.Value2 ?? area.Value; } catch { }
+                            AddCell(area.Row, area.Column, val);
+                        }
+                        continue;
+                    }
+
+                    ExcelRange? visibleArea = null;
+                    try
+                    {
+                        visibleArea = area.SpecialCells(XlCellType.xlCellTypeVisible);
+                    }
+                    catch
+                    {
+                        visibleArea = null;
+                    }
+
+                    if (visibleArea != null)
+                    {
+                        foreach (ExcelRange vArea in visibleArea.Areas)
+                        {
+                            int vrCount = 1;
+                            int vcCount = 1;
+                            try { vrCount = vArea.Rows.Count; } catch { }
+                            try { vcCount = vArea.Columns.Count; } catch { }
+                            int baseRow = vArea.Row;
+                            int baseCol = vArea.Column;
+
+                            object? rawValues = null;
+                            try { rawValues = vArea.Value2 ?? vArea.Value; } catch { }
+
+                            if (rawValues is object[,] valArray)
+                            {
+                                for (int r = 1; r <= vrCount; r++)
+                                {
+                                    for (int c = 1; c <= vcCount; c++)
+                                    {
+                                        AddCell(baseRow + r - 1, baseCol + c - 1, valArray[r, c]);
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                AddCell(baseRow, baseCol, rawValues);
+                            }
+                        }
+                    }
+                    else if (ws != null)
+                    {
+                        // Fallback an toàn: đọc 1 lần Value2 và lọc theo trạng thái Hidden của từng dòng/cột
+                        int baseRow = area.Row;
+                        int baseCol = area.Column;
+                        object? rawValues = null;
+                        try { rawValues = area.Value2 ?? area.Value; } catch { }
+                        var valArray = rawValues as object[,];
+
+                        var hiddenRows = new bool[rCount + 1];
+                        for (int r = 1; r <= rCount; r++)
+                        {
+                            try { hiddenRows[r] = Convert.ToBoolean(((ExcelRange)ws.Rows[baseRow + r - 1]).Hidden); }
+                            catch { }
+                        }
+
+                        var hiddenCols = new bool[cCount + 1];
+                        for (int c = 1; c <= cCount; c++)
+                        {
+                            try { hiddenCols[c] = Convert.ToBoolean(((ExcelRange)ws.Columns[baseCol + c - 1]).Hidden); }
+                            catch { }
+                        }
+
+                        for (int r = 1; r <= rCount; r++)
+                        {
+                            if (hiddenRows[r]) continue;
+                            for (int c = 1; c <= cCount; c++)
+                            {
+                                if (hiddenCols[c]) continue;
+                                object? val = (valArray != null) ? valArray[r, c] : rawValues;
+                                AddCell(baseRow + r - 1, baseCol + c - 1, val);
+                            }
+                        }
+                    }
+                }
+
+                foreach (var kvp in rowDict)
+                {
+                    var rowList = new List<object?>(kvp.Value.Count);
+                    foreach (var colVal in kvp.Value)
+                    {
+                        rowList.Add(colVal.Value);
+                    }
+                    result.Add(rowList);
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[ClipboardBridge.ExtractVisibleSelectionValues] Error: {ex.Message}");
+            }
+
+            return result;
         }
     }
 }

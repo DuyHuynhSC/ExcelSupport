@@ -1761,5 +1761,7 @@
   "Redmine_UpsertSuccessMsg": "Smart Upsert \"{0}\" hoàn tất: Cập nhật {1} dòng ({4} ô), Thêm mới {2} dòng, Giữ nguyên {3} dòng.",
   "Redmine_ErrNoExcelApp": "Không tìm thấy phiên bản Excel đang hoạt động.",
   "Redmine_UpsertErrNoActiveSheet": "Không tìm thấy Sheet đang mở để cập nhật.",
-  "Redmine_UpsertErrNoIdCol": "Không tìm thấy cột #ID trong 5 dòng đầu của Sheet hiện tại. Hãy dùng 'Xuất Sheet Mới' hoặc đảm bảo dòng tiêu đề có cột '#ID'."
+  "Redmine_UpsertErrNoIdCol": "Không tìm thấy cột #ID trong 5 dòng đầu của Sheet hiện tại. Hãy dùng 'Xuất Sheet Mới' hoặc đảm bảo dòng tiêu đề có cột '#ID'.",
+  "Redmine_FilterPhaseFindBug": "Phase find bug:",
+  "Redmine_ColPhaseFindBug": "Phase Find Bug"
 }
