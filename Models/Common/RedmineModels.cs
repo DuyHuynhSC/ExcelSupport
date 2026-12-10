@@ -103,4 +103,40 @@ namespace ExcelSupport.Models
 
         public List<RedmineIssueItem> Issues { get; set; } = new List<RedmineIssueItem>();
     }
+
+    /// <summary>
+    /// Thống kê Q&A cho từng Module khi quét nhiều ô
+    /// </summary>
+    public class RedmineModuleSummaryItem
+    {
+        public string ModuleKeyword { get; set; } = string.Empty;
+        public int ConfirmedCount { get; set; }
+        public int FeedbackCount { get; set; }
+        public int ResolvedCount { get; set; }
+        public int OtherOpenCount { get; set; }
+        public int TotalOpenQaCount { get; set; }
+        public string RedmineFilterUrl { get; set; } = string.Empty;
+        public List<RedmineIssueItem> Issues { get; set; } = new List<RedmineIssueItem>();
+    }
+
+    /// <summary>
+    /// Kết quả tra cứu Q&A trên Redmine cho 1 hoặc nhiều Module
+    /// </summary>
+    public class RedmineMultiModuleSearchResult
+    {
+        public bool Success { get; set; }
+        public string ErrorMessage { get; set; } = string.Empty;
+        public string ProjectName { get; set; } = string.Empty;
+        public int? ResolvedTrackerId { get; set; }
+        public List<string> Keywords { get; set; } = new List<string>();
+        public List<RedmineModuleSummaryItem> ModuleSummaries { get; set; } = new List<RedmineModuleSummaryItem>();
+        public List<RedmineIssueItem> AllIssues { get; set; } = new List<RedmineIssueItem>();
+
+        public int TotalConfirmedCount { get; set; }
+        public int TotalFeedbackCount { get; set; }
+        public int TotalResolvedCount { get; set; }
+        public int TotalOtherOpenCount { get; set; }
+        public int TotalOpenQaCount { get; set; }
+        public string PrimaryRedmineFilterUrl { get; set; } = string.Empty;
+    }
 }

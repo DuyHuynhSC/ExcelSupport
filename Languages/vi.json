@@ -1728,5 +1728,11 @@
   "Redmine_MsgCopied": "✓ Đã sao chép tóm tắt vào Clipboard!",
   "btnSearchRedmineQa": "Tra cứu Q&A Redmine (Ctrl+Shift+R)",
   "btnSearchRedmineQa_ScreenTip": "Tra cứu Q&A trên Redmine theo ô đang chọn (Ctrl+Shift+R)",
-  "btnSearchRedmineQa_SuperTip": "Lấy giá trị ô đang chọn làm Module (cf_2), tìm các ticket Tracker Q&A đang mở trên Redmine và thống kê số lượng Confirmed, Feedback, Resolved."
+  "btnSearchRedmineQa_SuperTip": "Lấy giá trị ô đang chọn làm Module (cf_2), tìm các ticket Tracker Q&A đang mở trên Redmine và thống kê số lượng Confirmed, Feedback, Resolved.",
+  "Redmine_ModuleSummaryHeader": "Tổng hợp theo từng Module ({0} modules)",
+  "Redmine_BtnShowAllModules": "Hiện tất cả",
+  "Redmine_ColOther": "Khác",
+  "Redmine_ColTotalOpen": "Tổng Open",
+  "Redmine_DoubleClickModuleHint": "Click để lọc danh sách bên dưới • Double-click để mở trên Redmine",
+  "Redmine_MsgCopiedTable": "✓ Đã sao chép bảng tóm tắt (dán trực tiếp vào Excel)!"
 }

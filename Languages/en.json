@@ -1728,5 +1728,11 @@
   "Redmine_MsgCopied": "✓ Summary copied to Clipboard!",
   "btnSearchRedmineQa": "Search Redmine Q&A (Ctrl+Shift+R)",
   "btnSearchRedmineQa_ScreenTip": "Search Redmine Q&A by active cell (Ctrl+Shift+R)",
-  "btnSearchRedmineQa_SuperTip": "Uses the active cell value as Module (cf_2), queries open Q&A tracker issues on Redmine, and summarizes Confirmed, Feedback, and Resolved counts."
+  "btnSearchRedmineQa_SuperTip": "Uses the active cell value as Module (cf_2), queries open Q&A tracker issues on Redmine, and summarizes Confirmed, Feedback, and Resolved counts.",
+  "Redmine_ModuleSummaryHeader": "Summary by Module ({0} modules)",
+  "Redmine_BtnShowAllModules": "Show All",
+  "Redmine_ColOther": "Other",
+  "Redmine_ColTotalOpen": "Total Open",
+  "Redmine_DoubleClickModuleHint": "Click to filter issues below • Double-click to open in Redmine",
+  "Redmine_MsgCopiedTable": "✓ Copied summary table (ready to paste into Excel)!"
 }

@@ -227,8 +227,8 @@ namespace ExcelSupport
                 }
 
                 var app = AddInEvents.Instance?.ExcelAppInstance ?? (ExcelApp)ExcelDnaUtil.Application;
-                string keyword = RedmineService.ExtractActiveCellKeyword(app);
-                if (string.IsNullOrWhiteSpace(keyword))
+                var keywords = RedmineService.ExtractSelectionKeywords(app);
+                if (keywords.Count == 0)
                 {
                     System.Windows.MessageBox.Show(
                         LocalizationService.Get("Redmine_MsgEmptySelection"),
@@ -240,7 +240,7 @@ namespace ExcelSupport
 
                 RedmineQaSummaryDialog.ShowWindow(
                     profile,
-                    keyword,
+                    keywords,
                     AddInEvents.MainViewModel?.IsDarkTheme ?? false);
             }
             catch (Exception ex)

@@ -1,7 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using ExcelSupport.Models;
@@ -29,16 +33,16 @@ namespace ExcelSupport.Views
         private static RedmineQaSummaryDialog? _currentInstance;
 
         private ProjectProfile _profile;
-        private RedmineQaSearchResult? _lastResult;
+        private RedmineMultiModuleSearchResult? _lastResult;
 
-        public RedmineQaSummaryDialog(ProjectProfile profile, string keyword, bool isDarkTheme)
+        public RedmineQaSummaryDialog(ProjectProfile profile, IEnumerable<string> keywords, bool isDarkTheme)
         {
             InitializeComponent();
             _profile = profile;
             IsDarkTheme = isDarkTheme;
 
             txtProfileInfo.Text = $"[{profile.Name}]";
-            txtKeyword.Text = keyword?.Trim() ?? string.Empty;
+            txtKeyword.Text = FormatKeywordsText(keywords);
 
             Loaded += async (s, e) => await RunSearchAsync();
             Closed += (s, e) =>
@@ -52,20 +56,30 @@ namespace ExcelSupport.Views
 
         public static void ShowWindow(ProjectProfile profile, string keyword, bool isDarkTheme = false)
         {
+            var list = string.IsNullOrWhiteSpace(keyword)
+                ? new List<string>()
+                : new List<string> { keyword.Trim() };
+            ShowWindow(profile, list, isDarkTheme);
+        }
+
+        public static void ShowWindow(ProjectProfile profile, IEnumerable<string> keywords, bool isDarkTheme = false)
+        {
             try
             {
+                string formatted = FormatKeywordsText(keywords);
+
                 if (_currentInstance != null && _currentInstance.IsLoaded)
                 {
                     _currentInstance._profile = profile;
                     _currentInstance.IsDarkTheme = isDarkTheme;
                     _currentInstance.txtProfileInfo.Text = $"[{profile.Name}]";
-                    _currentInstance.txtKeyword.Text = keyword?.Trim() ?? string.Empty;
+                    _currentInstance.txtKeyword.Text = formatted;
                     _currentInstance.Activate();
                     _ = _currentInstance.RunSearchAsync();
                     return;
                 }
 
-                var dlg = new RedmineQaSummaryDialog(profile, keyword, isDarkTheme);
+                var dlg = new RedmineQaSummaryDialog(profile, keywords, isDarkTheme);
                 try
                 {
                     IntPtr excelHwnd = ExcelDna.Integration.ExcelDnaUtil.WindowHandle;
@@ -90,10 +104,20 @@ namespace ExcelSupport.Views
             }
         }
 
+        private static string FormatKeywordsText(IEnumerable<string>? keywords)
+        {
+            if (keywords == null) return string.Empty;
+            var cleaned = keywords
+                .Where(k => !string.IsNullOrWhiteSpace(k))
+                .Select(k => k.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase);
+            return string.Join(", ", cleaned);
+        }
+
         private async Task RunSearchAsync()
         {
-            string kw = txtKeyword.Text.Trim();
-            if (string.IsNullOrWhiteSpace(kw))
+            var keywords = RedmineService.ParseKeywordsInput(txtKeyword.Text);
+            if (keywords.Count == 0)
             {
                 pnlError.Visibility = Visibility.Visible;
                 txtErrorMsg.Text = LocalizationService.Get("Redmine_MsgEmptyKeyword");
@@ -110,22 +134,45 @@ namespace ExcelSupport.Views
                 txtEmptyResult.Visibility = Visibility.Collapsed;
                 txtFooterStatus.Text = string.Empty;
 
-                var result = await RedmineService.SearchQaByModuleAsync(_profile.RedmineConnection, kw);
+                var result = await RedmineService.SearchQaByModulesAsync(_profile.RedmineConnection, keywords);
                 _lastResult = result;
 
                 if (!result.Success)
                 {
                     pnlError.Visibility = Visibility.Visible;
                     txtErrorMsg.Text = result.ErrorMessage;
+                    pnlModuleSummaries.Visibility = Visibility.Collapsed;
+                    dgModuleSummaries.ItemsSource = null;
                     dgIssues.ItemsSource = null;
                     UpdateCounts(0, 0, 0, 0);
                     return;
                 }
 
-                UpdateCounts(result.ConfirmedCount, result.FeedbackCount, result.ResolvedCount, result.TotalOpenQaCount);
-                dgIssues.ItemsSource = result.Issues;
-                txtEmptyResult.Visibility = result.Issues.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-                btnOpenRedmine.IsEnabled = !string.IsNullOrWhiteSpace(result.RedmineFilterUrl);
+                UpdateCounts(
+                    result.TotalConfirmedCount,
+                    result.TotalFeedbackCount,
+                    result.TotalResolvedCount,
+                    result.TotalOpenQaCount);
+
+                if (result.ModuleSummaries.Count > 1)
+                {
+                    pnlModuleSummaries.Visibility = Visibility.Visible;
+                    txtModuleSummaryHeader.Text = LocalizationService.Get(
+                        "Redmine_ModuleSummaryHeader",
+                        result.ModuleSummaries.Count);
+                    dgModuleSummaries.ItemsSource = result.ModuleSummaries;
+                    dgModuleSummaries.SelectedItem = null;
+                    btnShowAllModules.IsEnabled = false;
+                }
+                else
+                {
+                    pnlModuleSummaries.Visibility = Visibility.Collapsed;
+                    dgModuleSummaries.ItemsSource = null;
+                }
+
+                dgIssues.ItemsSource = result.AllIssues;
+                txtEmptyResult.Visibility = result.AllIssues.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                btnOpenRedmine.IsEnabled = !string.IsNullOrWhiteSpace(result.PrimaryRedmineFilterUrl);
                 btnCopySummary.IsEnabled = true;
             }
             catch (Exception ex)
@@ -146,6 +193,42 @@ namespace ExcelSupport.Views
             txtFeedbackCount.Text = feedback.ToString();
             txtResolvedCount.Text = resolved.ToString();
             txtTotalOpenCount.Text = totalOpen.ToString();
+        }
+
+        private void DgModuleSummaries_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_lastResult == null) return;
+
+            if (dgModuleSummaries.SelectedItem is RedmineModuleSummaryItem selected)
+            {
+                dgIssues.ItemsSource = selected.Issues;
+                txtEmptyResult.Visibility = selected.Issues.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                btnShowAllModules.IsEnabled = true;
+            }
+            else
+            {
+                dgIssues.ItemsSource = _lastResult.AllIssues;
+                txtEmptyResult.Visibility = _lastResult.AllIssues.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                btnShowAllModules.IsEnabled = false;
+            }
+        }
+
+        private void BtnShowAllModules_Click(object sender, RoutedEventArgs e)
+        {
+            if (_lastResult == null) return;
+            dgModuleSummaries.SelectedItem = null;
+            dgIssues.ItemsSource = _lastResult.AllIssues;
+            txtEmptyResult.Visibility = _lastResult.AllIssues.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            btnShowAllModules.IsEnabled = false;
+        }
+
+        private void DgModuleSummaries_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            if (dgModuleSummaries.SelectedItem is RedmineModuleSummaryItem selected &&
+                !string.IsNullOrWhiteSpace(selected.RedmineFilterUrl))
+            {
+                OpenUrl(selected.RedmineFilterUrl);
+            }
         }
 
         private async void BtnSearch_Click(object sender, RoutedEventArgs e)
@@ -172,9 +255,16 @@ namespace ExcelSupport.Views
 
         private void BtnOpenRedmine_Click(object sender, RoutedEventArgs e)
         {
-            if (!string.IsNullOrWhiteSpace(_lastResult?.RedmineFilterUrl))
+            if (dgModuleSummaries.SelectedItem is RedmineModuleSummaryItem selected &&
+                !string.IsNullOrWhiteSpace(selected.RedmineFilterUrl))
             {
-                OpenUrl(_lastResult!.RedmineFilterUrl);
+                OpenUrl(selected.RedmineFilterUrl);
+                return;
+            }
+
+            if (!string.IsNullOrWhiteSpace(_lastResult?.PrimaryRedmineFilterUrl))
+            {
+                OpenUrl(_lastResult!.PrimaryRedmineFilterUrl);
             }
         }
 
@@ -183,15 +273,31 @@ namespace ExcelSupport.Views
             if (_lastResult == null || !_lastResult.Success) return;
             try
             {
-                string summary = LocalizationService.Get(
-                    "Redmine_CopySummaryFormat",
-                    _lastResult.Keyword,
-                    _lastResult.ConfirmedCount,
-                    _lastResult.FeedbackCount,
-                    _lastResult.ResolvedCount,
-                    _lastResult.TotalOpenQaCount);
-                WpfClipboard.SetText(summary);
-                txtFooterStatus.Text = LocalizationService.Get("Redmine_MsgCopied");
+                if (_lastResult.ModuleSummaries.Count <= 1)
+                {
+                    var single = _lastResult.ModuleSummaries.FirstOrDefault();
+                    string kw = single?.ModuleKeyword ?? (_lastResult.Keywords.FirstOrDefault() ?? string.Empty);
+                    string summary = LocalizationService.Get(
+                        "Redmine_CopySummaryFormat",
+                        kw,
+                        _lastResult.TotalConfirmedCount,
+                        _lastResult.TotalFeedbackCount,
+                        _lastResult.TotalResolvedCount,
+                        _lastResult.TotalOpenQaCount);
+                    WpfClipboard.SetText(summary);
+                    txtFooterStatus.Text = LocalizationService.Get("Redmine_MsgCopied");
+                }
+                else
+                {
+                    var sb = new StringBuilder();
+                    sb.AppendLine("Module\tConfirmed\tFeedback\tResolved\tTotal Open");
+                    foreach (var m in _lastResult.ModuleSummaries)
+                    {
+                        sb.AppendLine($"{m.ModuleKeyword}\t{m.ConfirmedCount}\t{m.FeedbackCount}\t{m.ResolvedCount}\t{m.TotalOpenQaCount}");
+                    }
+                    WpfClipboard.SetText(sb.ToString().TrimEnd());
+                    txtFooterStatus.Text = LocalizationService.Get("Redmine_MsgCopiedTable");
+                }
             }
             catch (Exception ex)
             {

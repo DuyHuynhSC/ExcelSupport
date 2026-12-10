@@ -1728,5 +1728,11 @@
   "Redmine_MsgCopied": "✓ 集計結果をクリップボードにコピーしました！",
   "btnSearchRedmineQa": "Redmine Q&A 検索 (Ctrl+Shift+R)",
   "btnSearchRedmineQa_ScreenTip": "選択セルの値で Redmine Q&A を検索 (Ctrl+Shift+R)",
-  "btnSearchRedmineQa_SuperTip": "選択中のセルの値を Module (cf_2) として Redmine の未完了 Q&A チケットを検索し、Confirmed / Feedback / Resolved 件数を集計します。"
+  "btnSearchRedmineQa_SuperTip": "選択中のセルの値を Module (cf_2) として Redmine の未完了 Q&A チケットを検索し、Confirmed / Feedback / Resolved 件数を集計します。",
+  "Redmine_ModuleSummaryHeader": "Module 別集計 ({0} 件)",
+  "Redmine_BtnShowAllModules": "すべて表示",
+  "Redmine_ColOther": "その他",
+  "Redmine_ColTotalOpen": "合計 Open",
+  "Redmine_DoubleClickModuleHint": "クリックで下のチケットを絞り込み • ダブルクリックで Redmine を開く",
+  "Redmine_MsgCopiedTable": "✓ 集計テーブルをコピーしました（Excel にそのまま貼り付け可能）！"
 }
