@@ -58,6 +58,7 @@ namespace ExcelSupport.Services
                 new() { ControlId = "btnOracleTableCompare", GroupId = "grpDatabaseTools", GroupNameKey = "grpDatabaseTools", NameKey = "btnOracleTableCompare", IconEmoji = "🗄️" },
                 new() { ControlId = "btnOracleQuickQuery", GroupId = "grpDatabaseTools", GroupNameKey = "grpDatabaseTools", NameKey = "btnOracleQuickQuery", IconEmoji = "⚡" },
                 new() { ControlId = "btnSqlScriptGenerator", GroupId = "grpDatabaseTools", GroupNameKey = "grpDatabaseTools", NameKey = "btnSqlScriptGenerator", IconEmoji = "📜" },
+                new() { ControlId = "btnOracleSpecToPlSql", GroupId = "grpDatabaseTools", GroupNameKey = "grpDatabaseTools", NameKey = "btnOracleSpecToPlSql", IconEmoji = "🧩" },
 
                 // Group 2: Thao Tác Nhanh (grpQuickTools)
                 new() { ControlId = "btnCreateTOC", GroupId = "grpQuickTools", GroupNameKey = "grpQuickTools", NameKey = "btnCreateTOC", IconEmoji = "📑" },
