@@ -47,6 +47,11 @@
 * **Trích Xuất Bảng Sang Markdown & HTML Table (Phím Tắt: `Ctrl + Shift + M`):**
   * Chuyển đổi vùng chọn Excel sang **Markdown Table** (căn lề số sang phải, xử lý ngắt dòng `<br>`, chống vỡ bảng) để paste tức thì vào Jira, Confluence, GitHub PR, Redmine, Notion.
   * Xuất sang **HTML Table** kèm CSS inline viền và màu sắc hiện đại.
+* **Redmine Bug & Q&A Extractor + Smart Upsert (Phím Tắt: `Ctrl + Shift + R`):**
+  * Kết nối Redmine REST API theo từng **Project Profile**, tự động nạp danh sách **Tracker** (`Bug`, `Q&A`, `Task`…), **Target Version** và **Assignee**.
+  * Lọc đa chiều theo Module (1 hoặc nhiều ô, hoặc để trống lấy toàn dự án), Trạng thái (`Open` / `Closed` / `All`), Version, Assignee và khoảng ngày cập nhật.
+  * **Xuất Sheet Mới:** Tạo bảng quản lý chuẩn kèm Hyperlink `#ID`, AutoFilter, Freeze Panes, tô màu Status/Priority và sẵn các cột ghi chú nội bộ (`Internal Note`, `Spec Reflected`).
+  * **Smart Upsert:** Tự nhận diện cột `#ID` trên Sheet đang mở, cập nhật các ô thay đổi (highlight vàng nhạt), nối thêm ticket mới (highlight xanh lá nhạt) và **bảo toàn 100% các cột ghi chú nội bộ & công thức** của team.
 
 ### 🗄️ 3. Bộ Công Cụ Cơ Sở Dữ Liệu Oracle (Oracle Database Tools)
 * **Quick SQL Query:**
@@ -122,6 +127,8 @@ ExcelSupport/
 │   ├── GridRulerService.cs           # Quản lý thước kẻ chữ thập & tính toán thống kê dòng/cột hiển thị
 │   ├── GlossaryService.cs            # Dịch vụ Import/Export Glossary (CSV UTF-8 BOM & JSON)
 │   ├── LocalizationService.cs        # Quản lý đa ngôn ngữ (Tiếng Việt, Tiếng Anh, Tiếng Nhật)
+│   ├── RedmineService.cs             # Kết nối Redmine REST API, nạp metadata & truy vấn Bug/Q&A
+│   ├── RedmineExcelExportService.cs  # Xuất Sheet quản lý Redmine & Smart Upsert bảo toàn cột nội bộ
 │   └── OpenAiClientService.cs        # HTTP Client kết nối OpenAI / Local LLM
 │
 ├── ViewModels/                       # Tầng ViewModel (Mô hình MVVM)
@@ -142,6 +149,7 @@ ExcelSupport/
 │   ├── BatchFindReplaceDialog.xaml   # Hộp thoại Tìm & Thay Thế Hàng Loạt
 │   ├── RulerHudWindow.xaml           # Bảng thống kê nổi (HUD) phóng to/thu nhỏ cỡ chữ động
 │   ├── WorkbookCompareDialog.xaml    # Hộp thoại So Sánh 2 Workbooks / Sheets
+│   ├── RedmineQaSummaryDialog.xaml   # Hộp thoại Tra Cứu, Lọc & Xuất Bug/Q&A Redmine
 │   ├── AdvancedFilterDialog.xaml     # Hộp thoại Lọc Nâng Cao Đa Tiêu Chí
 │   ├── DataCleaningWizardDialog.xaml # Hộp thoại Dọn Dẹp & Chuẩn Hóa Dữ Liệu
 │   └── DuplicateFinderDialog.xaml    # Hộp thoại Tìm & Xử Lý Trùng Lặp

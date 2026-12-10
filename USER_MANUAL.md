@@ -462,6 +462,24 @@ Nhóm công cụ đặc thù trên thanh Ribbon (`Tiện Ích Nhật & IT` / `Ja
   - Cấu hình linh hoạt: Thư mục gốc (Root Folder), Thư mục TKCT, Thư mục TKCB, Thư mục Chỉ thị Test, phần mở rộng file hỗ trợ (`.xlsx;.xlsm;.xls;.docx;.pdf;.pptx`), tùy chọn mặc định mở Read-Only.
   - Tích hợp tính năng **Quét Thử (Test Search)** ngay trong hộp thoại cài đặt để kiểm tra quy tắc tìm kiếm trước khi sử dụng.
 
+### 22.5 Tra Cứu & Trích Xuất Bug / Q&A Redmine + Smart Upsert (Redmine Extractor)
+* **Vấn đề giải quyết:** Trong quá trình phát triển và nghiệm thu dự án (đặc biệt với khách hàng Nhật), BSE/QA/Dev thường xuyên phải lọc danh sách Bug hoặc Q&A từ Redmine sang Excel để theo dõi tiến độ, phân tích nguyên nhân và đối soát tài liệu thiết kế. Nếu xuất lại bảng từ đầu mỗi lần cập nhật sẽ bị mất toàn bộ ghi chú nội bộ đã nhập tay trên Excel.
+* **Cách mở:**
+  - Chọn 1 ô hoặc nhiều ô chứa mã Module (ví dụ `NHSMRK1`) trên Excel — **hoặc để ô trống** nếu muốn lọc toàn dự án.
+  - Nhấn phím tắt **`Ctrl + Shift + R`**, bấm nút **`Tra cứu Q&A Redmine`** trên Ribbon nhóm **Tiện Ích Nhật & IT**, hoặc gõ `redmine` / `bug` / `upsert` trong **Command Palette (`Ctrl + Shift + P`)**.
+* **Cấu hình kết nối Redmine (1 lần theo Project Profile):**
+  - Vào **Cài Đặt Dự Án (`Project Profile Settings`) $\rightarrow$ Tab `Redmine`**, nhập **Base URL** (hoặc dán thẳng URL trang Project), **Project Identifier**, **API Access Key** (lấy tại *Redmine $\rightarrow$ My account $\rightarrow$ API access key*), **Tracker Name mặc định** và **Module Custom Field ID** (mặc định `2`). Bấm **🔌 Kiểm Tra Kết Nối** để xác thực.
+* **Bộ lọc đa chiều & Thống kê nhanh:**
+  - Tự động nạp danh sách **Tracker** (`Bug`, `Q&A`, `Task` hoặc `Tất cả`), **Target Version** và **Assignee** trực tiếp từ Redmine Project (có nút `🔄` để làm mới khi có Version/Thành viên mới).
+  - Lọc linh hoạt theo **Trạng thái** (`Open` / `Closed` / `Tất cả`), **Thời gian cập nhật** (`Tất cả` / `7 ngày qua` / `30 ngày qua` / `90 ngày qua`) và từ khóa **Module(s)** (hỗ trợ nhiều module phân tách bằng dấu `,` hoặc `;`).
+  - Hiển thị thẻ tổng hợp số lượng `Confirmed`, `Feedback`, `Resolved`, `Tổng Open`, bảng gom nhóm theo từng Module (khi quét 2+ module) và bảng chi tiết ticket (double-click để mở thẳng ticket trên trình duyệt).
+* **Xuất Sheet Mới (`📊 Xuất Sheet Mới`):**
+  - Tạo Sheet Excel mới theo chuẩn quản lý với Hyperlink `#ID` mở thẳng về Redmine, bật sẵn `AutoFilter`, cố định dòng tiêu đề (`Freeze Panes`), tô màu trạng thái/độ ưu tiên, tùy chọn **Kèm Mô tả (`Description`)** và tạo sẵn 2 cột ghi chú nội bộ (`Internal Note`, `Spec Reflected`).
+* **Cập nhật thông minh (`🔄 Smart Upsert`):**
+  - Chạy trực tiếp trên Sheet quản lý Bug/Q&A đang mở: tự động quét 5 dòng đầu để nhận diện cột khóa chính `#ID` (hỗ trợ tiêu đề đa ngôn ngữ `#`, `#ID`, `ID`, `Issue ID`, `Ticket ID`, `チケット#`) và ánh xạ các cột Redmine chuẩn.
+  - **Ticket đã có:** Chỉ cập nhật các ô thuộc Redmine có thay đổi (tô nền **vàng nhạt** nếu bật *Highlight ô thay đổi / dòng mới*), **bảo toàn 100% các cột ghi chú nội bộ và công thức** của team.
+  - **Ticket mới:** Tự động nối thêm vào cuối bảng kèm Hyperlink `#ID` và tô nền **xanh lá nhạt**.
+
 ---
 
 ## 23. Bảng Lệnh Nhanh — Quick Command Palette (Ctrl + Shift + P)
