@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -17,9 +18,7 @@ namespace ExcelSupport.Host
     [ClassInterface(ClassInterfaceType.AutoDispatch)]
     public class WorkbookTabBarHostControl : UserControl
     {
-        #region Win32 Native Helpers (Ẩn tiêu đề CustomTaskPane & bung full khung)
-
-        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+        #region Win32 Native Helpers (Chặn WM_WINDOWPOSCHANGING để bung full khung)
 
         [StructLayout(LayoutKind.Sequential)]
         private struct RECT
@@ -35,6 +34,18 @@ namespace ExcelSupport.Host
         {
             public int X;
             public int Y;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WINDOWPOS
+        {
+            public IntPtr hwnd;
+            public IntPtr hwndInsertAfter;
+            public int x;
+            public int y;
+            public int cx;
+            public int cy;
+            public uint flags;
         }
 
         [DllImport("user32.dll")]
@@ -55,42 +66,44 @@ namespace ExcelSupport.Host
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
 
-        [DllImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool EnumChildWindows(IntPtr hWndParent, EnumWindowsProc lpEnumFunc, IntPtr lParam);
-
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
         private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
 
-        [DllImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-
-        [DllImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool IsChild(IntPtr hWndParent, IntPtr hWnd);
-
-        private const int SW_HIDE = 0;
+        private const int WM_WINDOWPOSCHANGING = 0x0046;
+        private const uint SWP_NOSIZE = 0x0001;
+        private const uint SWP_NOMOVE = 0x0002;
         private const uint SWP_NOACTIVATE = 0x0010;
         private const uint SWP_NOOWNERZORDER = 0x0200;
 
-        private sealed class PaneParentWatcher : NativeWindow
+        private sealed class FullClientWindowWatcher : NativeWindow
         {
-            private readonly Action _onLayoutChanged;
-
-            public PaneParentWatcher(Action onLayoutChanged)
-            {
-                _onLayoutChanged = onLayoutChanged;
-            }
-
             protected override void WndProc(ref Message m)
             {
-                base.WndProc(ref m);
-                // WM_SIZE (0x0005) hoặc WM_WINDOWPOSCHANGED (0x0047)
-                if (m.Msg == 0x0005 || m.Msg == 0x0047)
+                if (m.Msg == WM_WINDOWPOSCHANGING && m.LParam != IntPtr.Zero)
                 {
-                    _onLayoutChanged();
+                    try
+                    {
+                        var wp = Marshal.PtrToStructure<WINDOWPOS>(m.LParam);
+                        IntPtr parent = GetParent(Handle);
+                        if (parent != IntPtr.Zero && GetClientRect(parent, out RECT rc))
+                        {
+                            int pw = rc.Right - rc.Left;
+                            int ph = rc.Bottom - rc.Top;
+                            if (pw > 0 && ph > 0)
+                            {
+                                wp.x = 0;
+                                wp.y = 0;
+                                wp.cx = pw;
+                                wp.cy = ph;
+                                wp.flags &= ~(SWP_NOMOVE | SWP_NOSIZE);
+                                Marshal.StructureToPtr(wp, m.LParam, true);
+                            }
+                        }
+                    }
+                    catch { }
                 }
+
+                base.WndProc(ref m);
             }
         }
 
@@ -99,8 +112,9 @@ namespace ExcelSupport.Host
         public ElementHost? Host { get; private set; }
         public WorkbookTabBarControl? WpfView { get; private set; }
 
-        private PaneParentWatcher? _parentWatcher;
-        private IntPtr _watchedParentHwnd = IntPtr.Zero;
+        private readonly Dictionary<IntPtr, FullClientWindowWatcher> _watchers = new Dictionary<IntPtr, FullClientWindowWatcher>();
+        private System.Windows.Forms.Timer? _layoutRetryTimer;
+        private int _retryCount;
         private bool _isAdjusting;
 
         public WorkbookTabBarHostControl()
@@ -112,7 +126,7 @@ namespace ExcelSupport.Host
         {
             base.OnHandleCreated(e);
             InitializeBridge();
-            QueueHeaderRemoval();
+            StartLayoutRetry();
         }
 
         protected override void OnVisibleChanged(EventArgs e)
@@ -120,7 +134,7 @@ namespace ExcelSupport.Host
             base.OnVisibleChanged(e);
             if (Visible)
             {
-                QueueHeaderRemoval();
+                StartLayoutRetry();
             }
         }
 
@@ -129,126 +143,140 @@ namespace ExcelSupport.Host
             base.OnSizeChanged(e);
             if (Visible && !_isAdjusting)
             {
-                QueueHeaderRemoval();
+                BeginInvoke(new Action(() => ApplyFullClientExpansion()));
             }
-        }
-
-        private void QueueHeaderRemoval()
-        {
-            if (!IsHandleCreated || IsDisposed) return;
-            try
-            {
-                BeginInvoke(new Action(RefreshHeaderRemoval));
-            }
-            catch { }
         }
 
         public void RefreshHeaderRemoval()
         {
-            if (!IsHandleCreated || IsDisposed || _isAdjusting) return;
-
-            _isAdjusting = true;
+            if (!IsHandleCreated || IsDisposed) return;
             try
             {
-                IntPtr hExpandTarget = IntPtr.Zero;
-                IntPtr hExpandParent = IntPtr.Zero;
+                BeginInvoke(new Action(StartLayoutRetry));
+            }
+            catch { }
+        }
 
-                IntPtr curr = Handle;
-                for (int level = 0; level < 4 && curr != IntPtr.Zero; level++)
+        private void StartLayoutRetry()
+        {
+            if (!IsHandleCreated || IsDisposed) return;
+
+            ApplyFullClientExpansion();
+
+            if (_layoutRetryTimer == null)
+            {
+                _layoutRetryTimer = new System.Windows.Forms.Timer { Interval = 80 };
+                _layoutRetryTimer.Tick += (_, _) =>
                 {
+                    if (IsDisposed || !IsHandleCreated || !Visible || _retryCount >= 15)
+                    {
+                        _layoutRetryTimer?.Stop();
+                        return;
+                    }
+
+                    _retryCount++;
+                    bool adjusted = ApplyFullClientExpansion();
+                    if (!adjusted && _watchers.Count > 0 && _retryCount >= 4)
+                    {
+                        _layoutRetryTimer?.Stop();
+                    }
+                };
+            }
+
+            _retryCount = 0;
+            _layoutRetryTimer.Stop();
+            _layoutRetryTimer.Start();
+        }
+
+        private bool ApplyFullClientExpansion()
+        {
+            if (!IsHandleCreated || IsDisposed || !Visible || _isAdjusting) return false;
+
+            _isAdjusting = true;
+            bool anyAdjusted = false;
+            try
+            {
+                IntPtr curr = Handle;
+                for (int level = 0; level < 6 && curr != IntPtr.Zero; level++)
+                {
+                    string currClass = GetWindowClassName(curr);
+                    if (currClass.IndexOf("MsoCommandBar", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                        currClass.IndexOf("MsoCommandBarDock", StringComparison.OrdinalIgnoreCase) < 0)
+                    {
+                        break;
+                    }
+
                     IntPtr parent = GetParent(curr);
                     if (parent == IntPtr.Zero) break;
 
-                    if (GetWindowRect(curr, out var currRect))
+                    string parentClass = GetWindowClassName(parent);
+                    if (parentClass.IndexOf("MsoCommandBarDock", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        string.Equals(parentClass, "XLMAIN", StringComparison.OrdinalIgnoreCase))
                     {
-                        var pt = new POINT { X = currRect.Left, Y = currRect.Top };
-                        MapWindowPoints(IntPtr.Zero, parent, ref pt, 1);
+                        break;
+                    }
 
-                        var cls = new StringBuilder(64);
-                        GetClassName(parent, cls, cls.Capacity);
-                        string parentClass = cls.ToString();
+                    if (GetClientRect(parent, out RECT parentRc) && GetWindowRect(curr, out RECT currRc))
+                    {
+                        int pw = parentRc.Right - parentRc.Left;
+                        int ph = parentRc.Bottom - parentRc.Top;
 
-                        bool isMsoContainer = parentClass.IndexOf("MsoWorkPane", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                              parentClass.IndexOf("MsoCommandBar", StringComparison.OrdinalIgnoreCase) >= 0;
+                        var topLeft = new POINT { X = currRc.Left, Y = currRc.Top };
+                        MapWindowPoints(IntPtr.Zero, parent, ref topLeft, 1);
 
-                        if (pt.Y >= 12 || (isMsoContainer && pt.Y > 2))
+                        int currW = currRc.Right - currRc.Left;
+                        int currH = currRc.Bottom - currRc.Top;
+
+                        bool needsExpand = pw > 0 && ph > 0 &&
+                            (topLeft.Y > 0 || topLeft.X > 0 || currH < ph - 1 || currW < pw - 1);
+
+                        bool isPaneLayer =
+                            parentClass.IndexOf("MsoWorkPane", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            parentClass.IndexOf("NUIPane", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            parentClass.IndexOf("MsoCommandBar", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                        if (needsExpand || isPaneLayer)
                         {
-                            hExpandTarget = curr;
-                            hExpandParent = parent;
-                            break;
+                            if (!_watchers.ContainsKey(curr))
+                            {
+                                var watcher = new FullClientWindowWatcher();
+                                watcher.AssignHandle(curr);
+                                _watchers[curr] = watcher;
+                            }
+                        }
+
+                        if (needsExpand)
+                        {
+                            SetWindowPos(curr, IntPtr.Zero, 0, 0, pw, ph, SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+                            if (curr == Handle)
+                            {
+                                Bounds = new Rectangle(0, 0, pw, ph);
+                            }
+                            anyAdjusted = true;
                         }
                     }
 
                     curr = parent;
                 }
-
-                if (hExpandTarget == IntPtr.Zero || hExpandParent == IntPtr.Zero) return;
-
-                if (_watchedParentHwnd != hExpandParent)
-                {
-                    _parentWatcher?.ReleaseHandle();
-                    _parentWatcher = new PaneParentWatcher(QueueHeaderRemoval);
-                    _parentWatcher.AssignHandle(hExpandParent);
-                    _watchedParentHwnd = hExpandParent;
-                }
-
-                // Ẩn toàn bộ cửa sổ tiêu đề anh em (header "Workbook Tabs" + nút đóng X của pane)
-                EnumChildWindows(hExpandParent, (child, _) =>
-                {
-                    if (child == hExpandTarget || GetParent(child) != hExpandParent) return true;
-                    if (IsChild(child, Handle)) return true;
-
-                    bool shouldHide = false;
-                    var cls = new StringBuilder(64);
-                    GetClassName(child, cls, cls.Capacity);
-                    string childClass = cls.ToString();
-
-                    if (childClass.IndexOf("NetUIHWND", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                        childClass.IndexOf("NUIPane", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                        childClass.IndexOf("MsoCommandBar", StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        shouldHide = true;
-                    }
-                    else if (GetWindowRect(child, out var childRect))
-                    {
-                        var pt = new POINT { X = childRect.Left, Y = childRect.Top };
-                        MapWindowPoints(IntPtr.Zero, hExpandParent, ref pt, 1);
-                        if (pt.Y < 10)
-                        {
-                            shouldHide = true;
-                        }
-                    }
-
-                    if (shouldHide)
-                    {
-                        ShowWindow(child, SW_HIDE);
-                    }
-                    return true;
-                }, IntPtr.Zero);
-
-                // Bung container chứa UserControl phủ kín 100% vùng client của CustomTaskPane
-                if (GetClientRect(hExpandParent, out var rc))
-                {
-                    int w = Math.Max(0, rc.Right - rc.Left);
-                    int h = Math.Max(0, rc.Bottom - rc.Top);
-                    if (w > 0 && h > 0)
-                    {
-                        SetWindowPos(hExpandTarget, IntPtr.Zero, 0, 0, w, h, SWP_NOACTIVATE | SWP_NOOWNERZORDER);
-                        if (hExpandTarget == Handle && (Width != w || Height != h))
-                        {
-                            Bounds = new Rectangle(0, 0, w, h);
-                        }
-                    }
-                }
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"RefreshHeaderRemoval error: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"ApplyFullClientExpansion error: {ex.Message}");
             }
             finally
             {
                 _isAdjusting = false;
             }
+
+            return anyAdjusted;
+        }
+
+        private static string GetWindowClassName(IntPtr hWnd)
+        {
+            if (hWnd == IntPtr.Zero) return string.Empty;
+            var sb = new StringBuilder(64);
+            GetClassName(hWnd, sb, sb.Capacity);
+            return sb.ToString();
         }
 
         private void InitializeBridge()
@@ -298,9 +326,19 @@ namespace ExcelSupport.Host
         {
             if (disposing)
             {
-                try { _parentWatcher?.ReleaseHandle(); } catch { }
-                _parentWatcher = null;
-                _watchedParentHwnd = IntPtr.Zero;
+                if (_layoutRetryTimer != null)
+                {
+                    _layoutRetryTimer.Stop();
+                    _layoutRetryTimer.Dispose();
+                    _layoutRetryTimer = null;
+                }
+
+                foreach (var watcher in _watchers.Values)
+                {
+                    try { watcher.ReleaseHandle(); } catch { }
+                }
+                _watchers.Clear();
+
                 Host?.Dispose();
             }
             base.Dispose(disposing);
