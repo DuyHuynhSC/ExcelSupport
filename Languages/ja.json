@@ -1813,6 +1813,8 @@
   "TabBarSettings_FontSize": "文字サイズ:",
   "TabBarSettings_ActiveBold": "アクティブなブック名を太字にする",
   "TabBarSettings_SectionColor": "配色",
+  "TabBarSettings_ActiveFocusColor": "アクティブ（選択中）ブックの色:",
+  "TabBarSettings_FocusColorAuto": "テーマ連動",
   "TabBarSettings_UseCustomColors": "カスタム配色を使用（オフでライト/ダークテーマに連動）",
   "TabBarSettings_Presets": "クイックプリセット:",
   "TabBarSettings_ColorBarBg": "バー背景色:",

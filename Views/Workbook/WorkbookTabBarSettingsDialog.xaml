@@ -341,6 +341,22 @@
                     <StackPanel>
                         <TextBlock Text="{loc:Loc TabBarSettings_SectionColor}" FontSize="13.5" FontWeight="Bold" Margin="0,0,0,8"/>
 
+                        <!-- Chọn nhanh màu nền cho Workbook đang focus -->
+                        <TextBlock Text="{loc:Loc TabBarSettings_ActiveFocusColor}" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                        <WrapPanel Margin="0,0,0,12" VerticalAlignment="Center">
+                            <Button Width="26" Height="24" Margin="0,0,6,4" Background="#A7D7B8" BorderBrush="#64748B" BorderThickness="1" Tag="#A7D7B8" Cursor="Hand" Click="OnFocusColorSwatchClick"/>
+                            <Button Width="26" Height="24" Margin="0,0,6,4" Background="#217346" BorderBrush="#64748B" BorderThickness="1" Tag="#217346" Cursor="Hand" Click="OnFocusColorSwatchClick"/>
+                            <Button Width="26" Height="24" Margin="0,0,6,4" Background="#BFDBFE" BorderBrush="#64748B" BorderThickness="1" Tag="#BFDBFE" Cursor="Hand" Click="OnFocusColorSwatchClick"/>
+                            <Button Width="26" Height="24" Margin="0,0,6,4" Background="#2563EB" BorderBrush="#64748B" BorderThickness="1" Tag="#2563EB" Cursor="Hand" Click="OnFocusColorSwatchClick"/>
+                            <Button Width="26" Height="24" Margin="0,0,6,4" Background="#FDE68A" BorderBrush="#64748B" BorderThickness="1" Tag="#FDE68A" Cursor="Hand" Click="OnFocusColorSwatchClick"/>
+                            <Button Width="26" Height="24" Margin="0,0,6,4" Background="#FED7AA" BorderBrush="#64748B" BorderThickness="1" Tag="#FED7AA" Cursor="Hand" Click="OnFocusColorSwatchClick"/>
+                            <Button Width="26" Height="24" Margin="0,0,6,4" Background="#FBCFE8" BorderBrush="#64748B" BorderThickness="1" Tag="#FBCFE8" Cursor="Hand" Click="OnFocusColorSwatchClick"/>
+                            <Button Width="26" Height="24" Margin="0,0,8,4" Background="#DDD6FE" BorderBrush="#64748B" BorderThickness="1" Tag="#DDD6FE" Cursor="Hand" Click="OnFocusColorSwatchClick"/>
+                            <Button Content="{loc:Loc TabBarSettings_FocusColorAuto}" Style="{StaticResource SecondaryBtnStyle}" Padding="8,3" Margin="0,0,8,4" Tag="" Click="OnFocusColorSwatchClick"/>
+                            <Button x:Name="BtnPickFocusColor" Width="26" Height="24" Margin="0,0,6,4" Tag="FocusColor" Click="OnPickColorClick" Cursor="Hand"/>
+                            <TextBox x:Name="TxtFocusColorHex" Width="84" Height="24" Margin="0,0,0,4" Style="{StaticResource ThemedTextBoxStyle}" TextChanged="OnFocusColorHexChanged"/>
+                        </WrapPanel>
+
                         <CheckBox x:Name="ChkUseCustomColors" Content="{loc:Loc TabBarSettings_UseCustomColors}"
                                   Foreground="{DynamicResource InputFgBrush}" Margin="0,0,0,10"
                                   Checked="OnCustomColorToggled" Unchecked="OnCustomColorToggled"/>

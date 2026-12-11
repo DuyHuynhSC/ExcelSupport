@@ -1813,6 +1813,8 @@
   "TabBarSettings_FontSize": "Cỡ chữ:",
   "TabBarSettings_ActiveBold": "In đậm tên Workbook đang chọn (Active)",
   "TabBarSettings_SectionColor": "Màu Sắc",
+  "TabBarSettings_ActiveFocusColor": "Màu nền Workbook đang chọn (Active):",
+  "TabBarSettings_FocusColorAuto": "Theo Theme",
   "TabBarSettings_UseCustomColors": "Sử dụng bảng màu tùy chỉnh (tắt để tự động theo Light/Dark Theme)",
   "TabBarSettings_Presets": "Bộ màu mẫu nhanh (Presets):",
   "TabBarSettings_ColorBarBg": "Nền thanh Tab:",

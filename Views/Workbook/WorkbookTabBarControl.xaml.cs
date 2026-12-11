@@ -280,6 +280,7 @@ namespace ExcelSupport.Views
                 ApplyBrush("TabInactiveBgBrush", "#162032", "#162032");
                 ApplyBrush("TabInactiveFgBrush", "#94A3B8", "#94A3B8");
                 ApplyDerivedThemeBrushes(true);
+                ApplyFocusHighlightOverride(settings.ActiveTabHighlightColorHex);
             }
             else
             {
@@ -290,7 +291,34 @@ namespace ExcelSupport.Views
                 ApplyBrush("TabInactiveBgBrush", "#E5E7EB", "#E5E7EB");
                 ApplyBrush("TabInactiveFgBrush", "#374151", "#374151");
                 ApplyDerivedThemeBrushes(false);
+                ApplyFocusHighlightOverride(settings.ActiveTabHighlightColorHex);
             }
+        }
+
+        private void ApplyFocusHighlightOverride(string? highlightHex)
+        {
+            if (string.IsNullOrWhiteSpace(highlightHex)) return;
+
+            var focusColor = ParseColorOrDefault(highlightHex, "#A7D7B8");
+            var bgBrush = new SolidColorBrush(focusColor);
+            bgBrush.Freeze();
+            Resources["TabActiveBgBrush"] = bgBrush;
+
+            double lum = focusColor.R * 0.299 + focusColor.G * 0.587 + focusColor.B * 0.114;
+            var fgColor = lum < 145
+                ? (WpfColor)WpfColorConverter.ConvertFromString("#FFFFFF")
+                : (WpfColor)WpfColorConverter.ConvertFromString("#111827");
+            var fgBrush = new SolidColorBrush(fgColor);
+            fgBrush.Freeze();
+            Resources["TabActiveFgBrush"] = fgBrush;
+
+            var accentColor = WpfColor.FromRgb(
+                (byte)Math.Max(0, (int)(focusColor.R * 0.65)),
+                (byte)Math.Max(0, (int)(focusColor.G * 0.65)),
+                (byte)Math.Max(0, (int)(focusColor.B * 0.65)));
+            var accentBrush = new SolidColorBrush(accentColor);
+            accentBrush.Freeze();
+            Resources["TabActiveAccentBrush"] = accentBrush;
         }
 
         private void ApplyDerivedThemeBrushes(bool isDark)

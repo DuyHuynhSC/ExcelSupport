@@ -40,6 +40,7 @@ namespace ExcelSupport.Models
 
         public bool UseCustomColors { get; set; } = false;
         public string ColorPresetName { get; set; } = "Auto";
+        public string ActiveTabHighlightColorHex { get; set; } = "#A7D7B8";
 
         public string BarBackgroundHex { get; set; } = "#F3F4F6";
         public string ActiveTabBackgroundHex { get; set; } = "#FFFFFF";

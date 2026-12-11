@@ -19,10 +19,11 @@ namespace ExcelSupport.Views
         private WorkbookTabBarSettings _workingSettings;
         private bool _isInitializing = true;
 
-        private sealed class ShapeOption
+        public sealed class ShapeOption
         {
             public TabShapeStyle Value { get; set; }
             public string Label { get; set; } = string.Empty;
+            public override string ToString() => Label;
         }
 
         public WorkbookTabBarSettingsDialog(bool isDarkTheme)
@@ -126,6 +127,7 @@ namespace ExcelSupport.Views
                 ChkActiveBold.IsChecked = s.ActiveTabBold;
 
                 ChkUseCustomColors.IsChecked = s.UseCustomColors;
+                TxtFocusColorHex.Text = s.ActiveTabHighlightColorHex ?? string.Empty;
                 TxtBarBgHex.Text = s.BarBackgroundHex;
                 TxtActiveBgHex.Text = s.ActiveTabBackgroundHex;
                 TxtActiveFgHex.Text = s.ActiveTabForegroundHex;
@@ -165,6 +167,7 @@ namespace ExcelSupport.Views
             _workingSettings.ActiveTabBold = ChkActiveBold.IsChecked == true;
 
             _workingSettings.UseCustomColors = ChkUseCustomColors.IsChecked == true;
+            _workingSettings.ActiveTabHighlightColorHex = TxtFocusColorHex.Text.Trim();
             _workingSettings.BarBackgroundHex = TxtBarBgHex.Text.Trim();
             _workingSettings.ActiveTabBackgroundHex = TxtActiveBgHex.Text.Trim();
             _workingSettings.ActiveTabForegroundHex = TxtActiveFgHex.Text.Trim();
@@ -205,6 +208,7 @@ namespace ExcelSupport.Views
 
         private void UpdateColorSwatches()
         {
+            SetSwatchColor(BtnPickFocusColor, TxtFocusColorHex.Text);
             SetSwatchColor(BtnPickBarBg, TxtBarBgHex.Text);
             SetSwatchColor(BtnPickActiveBg, TxtActiveBgHex.Text);
             SetSwatchColor(BtnPickActiveFg, TxtActiveFgHex.Text);
@@ -253,6 +257,39 @@ namespace ExcelSupport.Views
         {
             if (_isInitializing) return;
             UpdateColorControlsState();
+            RefreshPreview();
+        }
+
+        private void OnFocusColorSwatchClick(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                if (sender is not System.Windows.Controls.Button btn) return;
+                string hex = btn.Tag as string ?? string.Empty;
+
+                TxtFocusColorHex.Text = hex;
+                if (ChkUseCustomColors.IsChecked == true && !string.IsNullOrEmpty(hex))
+                {
+                    TxtActiveBgHex.Text = hex;
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"OnFocusColorSwatchClick error: {ex.Message}");
+            }
+        }
+
+        private void OnFocusColorHexChanged(object sender, TextChangedEventArgs e)
+        {
+            if (_isInitializing) return;
+            if (string.IsNullOrWhiteSpace(TxtFocusColorHex.Text))
+            {
+                BtnPickFocusColor.Background = System.Windows.Media.Brushes.Transparent;
+            }
+            else
+            {
+                SetSwatchColor(BtnPickFocusColor, TxtFocusColorHex.Text);
+            }
             RefreshPreview();
         }
 
@@ -344,6 +381,7 @@ namespace ExcelSupport.Views
 
                 var targetBox = tag switch
                 {
+                    "FocusColor" => TxtFocusColorHex,
                     "BarBg" => TxtBarBgHex,
                     "ActiveBg" => TxtActiveBgHex,
                     "ActiveFg" => TxtActiveFgHex,

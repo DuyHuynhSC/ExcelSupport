@@ -1813,6 +1813,8 @@
   "TabBarSettings_FontSize": "Font size:",
   "TabBarSettings_ActiveBold": "Bold active workbook tab",
   "TabBarSettings_SectionColor": "Colors",
+  "TabBarSettings_ActiveFocusColor": "Active (Focused) Workbook Color:",
+  "TabBarSettings_FocusColorAuto": "Theme Default",
   "TabBarSettings_UseCustomColors": "Use custom colors (off to follow Light/Dark Theme)",
   "TabBarSettings_Presets": "Quick Presets:",
   "TabBarSettings_ColorBarBg": "Bar Background:",
