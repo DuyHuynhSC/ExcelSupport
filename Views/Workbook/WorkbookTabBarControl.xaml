@@ -323,7 +323,7 @@
             Background="{DynamicResource TabBarBgBrush}"
             BorderBrush="{DynamicResource TabBarBorderBrush}"
             BorderThickness="0,0,0,1">
-        <Grid VerticalAlignment="Bottom">
+        <Grid VerticalAlignment="Stretch">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>

@@ -49,9 +49,9 @@ namespace ExcelSupport.Host
 
         private static int CalculatePaneHeight(double tabHeight)
         {
-            int h = (int)Math.Round(tabHeight) + 28;
-            if (h < 56) return 56;
-            if (h > 84) return 84;
+            int h = (int)Math.Round(tabHeight) + 6;
+            if (h < 34) return 34;
+            if (h > 56) return 56;
             return h;
         }
 
@@ -213,8 +213,7 @@ namespace ExcelSupport.Host
                     hostControl.BindViewModel(viewModel);
                 }
 
-                string title = LocalizationService.Get("TabBar_PaneTitle", "Workbook Tabs");
-                var newPane = CustomTaskPaneFactory.CreateCustomTaskPane(hostControl, title, window);
+                var newPane = CustomTaskPaneFactory.CreateCustomTaskPane(hostControl, " ", window);
                 if (newPane != null)
                 {
                     var settings = WorkbookTabBarSettingsService.Current;
@@ -393,6 +392,7 @@ namespace ExcelSupport.Host
                                 {
                                     info.Pane.Visible = true;
                                 }
+                                info.HostControl.RefreshHeaderRemoval();
                             }
                             catch { }
                         }
@@ -480,6 +480,7 @@ namespace ExcelSupport.Host
                             {
                                 info.Pane.Height = targetHeight;
                             }
+                            info.HostControl.RefreshHeaderRemoval();
                         }
                         catch { }
                     }
@@ -503,6 +504,7 @@ namespace ExcelSupport.Host
                     pane.Visible = true;
                     VisibilityChanged?.Invoke(true);
                 }
+                RefreshActivePaneHeaderRemoval(window);
             }
             catch { }
         }
@@ -518,6 +520,29 @@ namespace ExcelSupport.Host
                 {
                     pane.Visible = true;
                     VisibilityChanged?.Invoke(true);
+                }
+                var activeInfo = GetPaneInfoForActiveWindow();
+                activeInfo?.HostControl.RefreshHeaderRemoval();
+            }
+            catch { }
+        }
+
+        private static void RefreshActivePaneHeaderRemoval(ExcelWindow? window)
+        {
+            if (window == null) return;
+            try
+            {
+                int hwnd = window.Hwnd;
+                lock (_lock)
+                {
+                    foreach (var info in _panes)
+                    {
+                        if (info.WindowHwnd == hwnd)
+                        {
+                            info.HostControl.RefreshHeaderRemoval();
+                            break;
+                        }
+                    }
                 }
             }
             catch { }
