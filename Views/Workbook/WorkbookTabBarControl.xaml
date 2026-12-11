@@ -144,7 +144,7 @@
         <DataTemplate x:Key="WorkbookTabItemTemplate">
             <Grid x:Name="TabContainer"
                   Height="{Binding CurrentTabHeight, ElementName=TabBarRoot}"
-                  Margin="1,2,1,0"
+                  Margin="1,1,1,0"
                   Cursor="Hand"
                   Background="Transparent"
                   MouseLeftButtonUp="OnTabLeftClick"

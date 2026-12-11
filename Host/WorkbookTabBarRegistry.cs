@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Windows.Forms;
 using ExcelDna.Integration;
-using ExcelDna.Integration.CustomUI;
 using ExcelSupport.Models;
 using ExcelSupport.Services;
 using ExcelSupport.ViewModels;
@@ -13,23 +13,219 @@ using WpfApp = System.Windows.Application;
 
 namespace ExcelSupport.Host
 {
-    public class TabBarPaneInfo
-    {
-        public int WindowHwnd { get; set; }
-        public CustomTaskPane Pane { get; set; } = null!;
-        public WorkbookTabBarHostControl HostControl { get; set; } = null!;
-    }
-
     public static class WorkbookTabBarRegistry
     {
+        #region Win32 APIs
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct POINT
+        {
+            public int X;
+            public int Y;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WINDOWPOS
+        {
+            public IntPtr hwnd;
+            public IntPtr hwndInsertAfter;
+            public int x;
+            public int y;
+            public int cx;
+            public int cy;
+            public uint flags;
+        }
+
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool IsWindow(IntPtr hWnd);
 
-        private static readonly List<TabBarPaneInfo> _panes = new List<TabBarPaneInfo>();
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool IsWindowVisible(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool IsZoomed(IntPtr hWnd);
+
+        [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
+        private static extern IntPtr FindWindowEx(IntPtr parentHandle, IntPtr childAfter, string? className, string? windowTitle);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetClientRect(IntPtr hWnd, out RECT lpRect);
+
+        [DllImport("user32.dll")]
+        private static extern int MapWindowPoints(IntPtr hWndFrom, IntPtr hWndTo, ref POINT lpPoints, uint cPoints);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
+        private const int WM_SHOWWINDOW = 0x0018;
+        private const int WM_WINDOWPOSCHANGING = 0x0046;
+        private const int WM_WINDOWPOSCHANGED = 0x0047;
+        private const uint WM_SIZE = 0x0005;
+        private const uint SWP_NOSIZE = 0x0001;
+        private const uint SWP_NOMOVE = 0x0002;
+        private const uint GW_HWNDPREV = 3;
+
+        #endregion
+
+        private sealed class XlDeskWatcher : NativeWindow
+        {
+            private readonly TabBarWindowHost _owner;
+            private int _lastAppliedX = int.MinValue;
+            private int _lastAppliedY = int.MinValue;
+            private int _lastAppliedCx = int.MinValue;
+            private int _lastAppliedCy = int.MinValue;
+
+            public XlDeskWatcher(TabBarWindowHost owner)
+            {
+                _owner = owner;
+            }
+
+            public void ResetAppliedBounds()
+            {
+                _lastAppliedX = int.MinValue;
+                _lastAppliedY = int.MinValue;
+                _lastAppliedCx = int.MinValue;
+                _lastAppliedCy = int.MinValue;
+            }
+
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg == WM_WINDOWPOSCHANGING && m.LParam != IntPtr.Zero && _owner.IsVisible && !_owner.IsDetaching)
+                {
+                    try
+                    {
+                        var wp = Marshal.PtrToStructure<WINDOWPOS>(m.LParam);
+                        int barH = CalculateBarHeight(WorkbookTabBarSettingsService.Current.TabHeight);
+
+                        bool hasGeometryChange = ((wp.flags & SWP_NOMOVE) == 0 || (wp.flags & SWP_NOSIZE) == 0);
+                        if (hasGeometryChange && wp.cx > 0 && wp.cy > barH + 20)
+                        {
+                            // Chống trừ lặp khi chính hệ thống vừa cập nhật tọa độ này
+                            if (wp.x != _lastAppliedX || wp.y != _lastAppliedY || wp.cx != _lastAppliedCx || wp.cy != _lastAppliedCy)
+                            {
+                                bool dockBottom = WorkbookTabBarSettingsService.Current.DockBottom;
+                                if (!dockBottom)
+                                {
+                                    wp.y += barH;
+                                    wp.cy = Math.Max(20, wp.cy - barH);
+                                }
+                                else
+                                {
+                                    wp.cy = Math.Max(20, wp.cy - barH);
+                                }
+
+                                _lastAppliedX = wp.x;
+                                _lastAppliedY = wp.y;
+                                _lastAppliedCx = wp.cx;
+                                _lastAppliedCy = wp.cy;
+                                Marshal.StructureToPtr(wp, m.LParam, true);
+                            }
+                        }
+                    }
+                    catch { }
+                }
+
+                base.WndProc(ref m);
+
+                if (m.Msg == WM_WINDOWPOSCHANGED || m.Msg == WM_SHOWWINDOW)
+                {
+                    _owner.SyncBarPositionFromXlDesk();
+                }
+            }
+        }
+
+        private sealed class TabBarWindowHost
+        {
+            public int WindowHwnd { get; set; }
+            public IntPtr MainHwnd { get; set; }
+            public IntPtr XlDeskHwnd { get; set; }
+            public WorkbookTabBarHostControl HostControl { get; set; } = null!;
+            public XlDeskWatcher Watcher { get; set; } = null!;
+            public bool IsVisible { get; set; }
+            public bool IsDetaching { get; set; }
+
+            public void SyncBarPositionFromXlDesk()
+            {
+                if (IsDetaching || !IsWindow(MainHwnd) || !IsWindow(XlDeskHwnd))
+                {
+                    HostControl.PositionBar(0, 0, 0, 0, false, IntPtr.Zero);
+                    return;
+                }
+
+                // Tự động ẩn khi Excel vào Backstage View (File) hoặc XLDESK bị ẩn
+                if (!IsVisible || !IsWindowVisible(XlDeskHwnd))
+                {
+                    HostControl.PositionBar(0, 0, 0, 0, false, IntPtr.Zero);
+                    return;
+                }
+
+                try
+                {
+                    if (!GetWindowRect(XlDeskHwnd, out RECT deskRect)) return;
+
+                    var topLeft = new POINT { X = deskRect.Left, Y = deskRect.Top };
+                    MapWindowPoints(IntPtr.Zero, MainHwnd, ref topLeft, 1);
+
+                    int deskW = deskRect.Right - deskRect.Left;
+                    int deskH = deskRect.Bottom - deskRect.Top;
+                    int barH = CalculateBarHeight(WorkbookTabBarSettingsService.Current.TabHeight);
+                    bool dockBottom = WorkbookTabBarSettingsService.Current.DockBottom;
+
+                    int barX = topLeft.X;
+                    int barY = dockBottom ? (topLeft.Y + deskH) : (topLeft.Y - barH);
+
+                    // Đặt ngay trước XLDESK trong Z-order để không đè lên popup/Backstage của Excel
+                    IntPtr prevSibling = GetWindow(XlDeskHwnd, GW_HWNDPREV);
+                    if (prevSibling == HostControl.Handle)
+                    {
+                        prevSibling = IntPtr.Zero; // Đã ở đúng vị trí Z-order -> giữ nguyên
+                    }
+
+                    HostControl.PositionBar(barX, barY, deskW, barH, true, prevSibling);
+                }
+                catch { }
+            }
+
+            public void DisposeHost()
+            {
+                IsDetaching = true;
+                IsVisible = false;
+                try { Watcher?.ReleaseHandle(); } catch { }
+                try
+                {
+                    if (!HostControl.IsDisposed)
+                    {
+                        HostControl.PositionBar(0, 0, 0, 0, false, IntPtr.Zero);
+                        HostControl.Dispose();
+                    }
+                }
+                catch { }
+            }
+        }
+
+        private static readonly List<TabBarWindowHost> _hosts = new List<TabBarWindowHost>();
         private static readonly HashSet<int> _closingWindowHwnds = new HashSet<int>();
         private static readonly object _lock = new object();
-        private static bool _isToggling = false;
 
         public static event Action<bool>? VisibilityChanged;
 
@@ -47,11 +243,11 @@ namespace ExcelSupport.Host
             }));
         }
 
-        private static int CalculatePaneHeight(double tabHeight)
+        private static int CalculateBarHeight(double tabHeight)
         {
-            int h = (int)Math.Round(tabHeight) + 6;
-            if (h < 34) return 34;
-            if (h > 56) return 56;
+            int h = (int)Math.Round(tabHeight) + 2;
+            if (h < 28) return 28;
+            if (h > 48) return 48;
             return h;
         }
 
@@ -59,20 +255,13 @@ namespace ExcelSupport.Host
         {
             get
             {
-                var info = GetPaneInfoForActiveWindow();
+                var info = GetHostForActiveWindow();
                 if (info == null) return AppSettings.IsWorkbookTabBarAutoOpen;
-                try
-                {
-                    return info.Pane.Visible;
-                }
-                catch
-                {
-                    return false;
-                }
+                return info.IsVisible;
             }
         }
 
-        private static TabBarPaneInfo? GetPaneInfoForActiveWindow()
+        private static TabBarWindowHost? GetHostForActiveWindow()
         {
             try
             {
@@ -84,12 +273,10 @@ namespace ExcelSupport.Host
                     if (activeWindow == null) return null;
 
                     int activeHwnd = activeWindow.Hwnd;
-
                     lock (_lock)
                     {
-                        CleanUpDeadPanes();
-
-                        foreach (var info in _panes)
+                        CleanUpDeadHosts();
+                        foreach (var info in _hosts)
                         {
                             if (info.WindowHwnd == activeHwnd)
                             {
@@ -108,15 +295,15 @@ namespace ExcelSupport.Host
             return null;
         }
 
-        private static void CleanUpDeadPanes()
+        private static void CleanUpDeadHosts()
         {
-            for (int i = _panes.Count - 1; i >= 0; i--)
+            for (int i = _hosts.Count - 1; i >= 0; i--)
             {
-                var item = _panes[i];
+                var item = _hosts[i];
                 bool isDead = false;
                 try
                 {
-                    if (!IsWindow((IntPtr)item.WindowHwnd) || _closingWindowHwnds.Contains(item.WindowHwnd))
+                    if (!IsWindow(item.MainHwnd) || !IsWindow(item.XlDeskHwnd) || _closingWindowHwnds.Contains(item.WindowHwnd))
                     {
                         isDead = true;
                     }
@@ -128,54 +315,13 @@ namespace ExcelSupport.Host
 
                 if (isDead)
                 {
-                    _panes.RemoveAt(i);
+                    item.DisposeHost();
+                    _hosts.RemoveAt(i);
                 }
             }
         }
 
-        private static bool IsWindowAliveInExcel(int hwnd)
-        {
-            if (hwnd == 0 || !IsWindow((IntPtr)hwnd)) return false;
-
-            try
-            {
-                var app = (ExcelApp)ExcelDnaUtil.Application;
-                Microsoft.Office.Interop.Excel.Windows? windows = null;
-                try
-                {
-                    windows = app.Windows;
-                    if (windows == null) return false;
-
-                    int count = windows.Count;
-                    for (int i = 1; i <= count; i++)
-                    {
-                        ExcelWindow? win = null;
-                        try
-                        {
-                            win = windows[i];
-                            if (win != null && win.Hwnd == hwnd)
-                            {
-                                return true;
-                            }
-                        }
-                        catch { }
-                        finally
-                        {
-                            if (win != null) Marshal.ReleaseComObject(win);
-                        }
-                    }
-                }
-                finally
-                {
-                    if (windows != null) Marshal.ReleaseComObject(windows);
-                }
-            }
-            catch { }
-
-            return false;
-        }
-
-        public static CustomTaskPane? EnsureCreatedForWindow(ExcelWindow? window, TaskPaneViewModel? viewModel)
+        private static TabBarWindowHost? EnsureCreatedForWindow(ExcelWindow? window, TaskPaneViewModel? viewModel)
         {
             if (window == null) return null;
             int hwnd = 0;
@@ -188,227 +334,156 @@ namespace ExcelSupport.Host
                 return null;
             }
 
+            if (hwnd == 0) return null;
+            IntPtr mainHwnd = new IntPtr(hwnd);
+
             lock (_lock)
             {
-                CleanUpDeadPanes();
-
-                foreach (var info in _panes)
+                CleanUpDeadHosts();
+                foreach (var existing in _hosts)
                 {
-                    if (info.WindowHwnd == hwnd)
+                    if (existing.WindowHwnd == hwnd)
                     {
                         if (viewModel != null)
                         {
-                            info.HostControl.BindViewModel(viewModel);
+                            existing.HostControl.BindViewModel(viewModel);
                         }
-                        return info.Pane;
+                        return existing;
                     }
                 }
             }
 
             try
             {
+                IntPtr xlDeskHwnd = FindWindowEx(mainHwnd, IntPtr.Zero, "XLDESK", null);
+                if (xlDeskHwnd == IntPtr.Zero) return null;
+
                 var hostControl = new WorkbookTabBarHostControl();
+                hostControl.AttachToExcelWindow(mainHwnd);
                 if (viewModel != null)
                 {
                     hostControl.BindViewModel(viewModel);
                 }
 
-                var newPane = CustomTaskPaneFactory.CreateCustomTaskPane(hostControl, " ", window);
-                if (newPane != null)
+                var info = new TabBarWindowHost
                 {
-                    var settings = WorkbookTabBarSettingsService.Current;
-                    newPane.DockPosition = settings.DockBottom
-                        ? MsoCTPDockPosition.msoCTPDockPositionBottom
-                        : MsoCTPDockPosition.msoCTPDockPositionTop;
-                    newPane.Height = CalculatePaneHeight(settings.TabHeight);
+                    WindowHwnd = hwnd,
+                    MainHwnd = mainHwnd,
+                    XlDeskHwnd = xlDeskHwnd,
+                    HostControl = hostControl,
+                    IsVisible = false
+                };
 
-                    newPane.VisibleStateChange += ctp =>
-                    {
-                        if (_isToggling) return;
-                        try
-                        {
-                            bool isVisible = ctp.Visible;
-                            if (isVisible)
-                            {
-                                AppSettings.IsWorkbookTabBarAutoOpen = true;
-                                VisibilityChanged?.Invoke(true);
-                                return;
-                            }
+                var watcher = new XlDeskWatcher(info);
+                watcher.AssignHandle(xlDeskHwnd);
+                info.Watcher = watcher;
 
-                            lock (_lock)
-                            {
-                                if (_closingWindowHwnds.Contains(hwnd) || !IsWindow((IntPtr)hwnd))
-                                {
-                                    CleanUpDeadPanes();
-                                    return;
-                                }
-                            }
-
-                            ExcelAsyncUtil.QueueAsMacro(() =>
-                            {
-                                if (_isToggling) return;
-
-                                lock (_lock)
-                                {
-                                    if (_closingWindowHwnds.Contains(hwnd))
-                                    {
-                                        CleanUpDeadPanes();
-                                        return;
-                                    }
-                                }
-
-                                if (!IsWindowAliveInExcel(hwnd))
-                                {
-                                    lock (_lock)
-                                    {
-                                        CleanUpDeadPanes();
-                                    }
-                                    return;
-                                }
-
-                                try
-                                {
-                                    if (!ctp.Visible)
-                                    {
-                                        AppSettings.IsWorkbookTabBarAutoOpen = false;
-                                        VisibilityChanged?.Invoke(false);
-                                        HideAllPanes();
-                                    }
-                                }
-                                catch { }
-                            });
-                        }
-                        catch { }
-                    };
-
-                    lock (_lock)
-                    {
-                        _panes.Add(new TabBarPaneInfo
-                        {
-                            WindowHwnd = hwnd,
-                            Pane = newPane,
-                            HostControl = hostControl
-                        });
-                    }
-
-                    return newPane;
+                lock (_lock)
+                {
+                    _hosts.Add(info);
                 }
+
+                return info;
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Error creating WorkbookTabBar for window {hwnd}: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"Error creating WorkbookTabBar host for window {hwnd}: {ex.Message}");
+                return null;
             }
-
-            return null;
         }
 
-        public static CustomTaskPane? EnsureCreatedForActiveWindow(TaskPaneViewModel? viewModel)
+        private static void ForceExcelRelayout(TabBarWindowHost info)
         {
+            if (!IsWindow(info.MainHwnd)) return;
+
             try
             {
-                var app = (ExcelApp)ExcelDnaUtil.Application;
-                ExcelWindow? activeWindow = null;
-                try
+                info.Watcher.ResetAppliedBounds();
+                if (GetClientRect(info.MainHwnd, out RECT rc))
                 {
-                    activeWindow = app.ActiveWindow;
-                    if (activeWindow != null)
-                    {
-                        return EnsureCreatedForWindow(activeWindow, viewModel);
-                    }
+                    int w = Math.Max(0, rc.Right - rc.Left);
+                    int h = Math.Max(0, rc.Bottom - rc.Top);
+                    IntPtr lParam = new IntPtr((h << 16) | (w & 0xFFFF));
+                    IntPtr wParam = IsZoomed(info.MainHwnd) ? new IntPtr(2) : IntPtr.Zero; // SIZE_MAXIMIZED = 2, SIZE_RESTORED = 0
+                    SendMessage(info.MainHwnd, WM_SIZE, wParam, lParam);
                 }
-                finally
-                {
-                    if (activeWindow != null) Marshal.ReleaseComObject(activeWindow);
-                }
+                info.SyncBarPositionFromXlDesk();
             }
             catch { }
-
-            return null;
         }
 
         public static void ToggleTabBar(TaskPaneViewModel viewModel, bool show)
         {
-            _isToggling = true;
-            try
-            {
-                AppSettings.IsWorkbookTabBarAutoOpen = show;
+            AppSettings.IsWorkbookTabBarAutoOpen = show;
 
-                if (show)
+            if (show)
+            {
+                try
                 {
+                    var app = (ExcelApp)ExcelDnaUtil.Application;
+                    Microsoft.Office.Interop.Excel.Windows? windows = null;
                     try
                     {
-                        var app = (ExcelApp)ExcelDnaUtil.Application;
-                        Microsoft.Office.Interop.Excel.Windows? windows = null;
-                        try
+                        windows = app.Windows;
+                        if (windows != null)
                         {
-                            windows = app.Windows;
-                            if (windows != null)
+                            int count = windows.Count;
+                            for (int i = 1; i <= count; i++)
                             {
-                                int count = windows.Count;
-                                for (int i = 1; i <= count; i++)
+                                ExcelWindow? win = null;
+                                try
                                 {
-                                    ExcelWindow? win = null;
-                                    try
+                                    win = windows[i];
+                                    if (win != null)
                                     {
-                                        win = windows[i];
-                                        if (win != null)
-                                        {
-                                            bool isWinVisible = false;
-                                            try { isWinVisible = win.Visible; } catch { isWinVisible = true; }
+                                        bool isWinVisible = false;
+                                        try { isWinVisible = win.Visible; } catch { isWinVisible = true; }
 
-                                            if (isWinVisible)
+                                        if (isWinVisible)
+                                        {
+                                            var host = EnsureCreatedForWindow(win, viewModel);
+                                            if (host != null && !host.IsVisible)
                                             {
-                                                var pane = EnsureCreatedForWindow(win, viewModel);
-                                                if (pane != null && !pane.Visible)
-                                                {
-                                                    pane.Visible = true;
-                                                }
+                                                host.IsVisible = true;
+                                                ForceExcelRelayout(host);
                                             }
                                         }
                                     }
-                                    catch { }
-                                    finally
-                                    {
-                                        if (win != null) Marshal.ReleaseComObject(win);
-                                    }
                                 }
-                            }
-                        }
-                        finally
-                        {
-                            if (windows != null) Marshal.ReleaseComObject(windows);
-                        }
-                    }
-                    catch { }
-
-                    lock (_lock)
-                    {
-                        CleanUpDeadPanes();
-                        foreach (var info in _panes)
-                        {
-                            try
-                            {
-                                if (!info.Pane.Visible)
+                                catch { }
+                                finally
                                 {
-                                    info.Pane.Visible = true;
+                                    if (win != null) Marshal.ReleaseComObject(win);
                                 }
-                                info.HostControl.RefreshHeaderRemoval();
                             }
-                            catch { }
+                        }
+                    }
+                    finally
+                    {
+                        if (windows != null) Marshal.ReleaseComObject(windows);
+                    }
+                }
+                catch { }
+
+                lock (_lock)
+                {
+                    CleanUpDeadHosts();
+                    foreach (var info in _hosts)
+                    {
+                        if (!info.IsVisible)
+                        {
+                            info.IsVisible = true;
+                            ForceExcelRelayout(info);
                         }
                     }
                 }
-                else
-                {
-                    HideAllPanesInternal();
-                }
-
-                VisibilityChanged?.Invoke(show);
             }
-            finally
+            else
             {
-                _isToggling = false;
+                HideAllHostsInternal();
             }
+
+            VisibilityChanged?.Invoke(show);
         }
 
         public static void ToggleTabBarAuto()
@@ -422,34 +497,24 @@ namespace ExcelSupport.Host
 
         public static void HideAllPanes()
         {
-            _isToggling = true;
-            try
-            {
-                AppSettings.IsWorkbookTabBarAutoOpen = false;
-                HideAllPanesInternal();
-                VisibilityChanged?.Invoke(false);
-            }
-            finally
-            {
-                _isToggling = false;
-            }
+            AppSettings.IsWorkbookTabBarAutoOpen = false;
+            HideAllHostsInternal();
+            VisibilityChanged?.Invoke(false);
         }
 
-        private static void HideAllPanesInternal()
+        private static void HideAllHostsInternal()
         {
             lock (_lock)
             {
-                CleanUpDeadPanes();
-                foreach (var info in _panes)
+                CleanUpDeadHosts();
+                foreach (var info in _hosts)
                 {
-                    try
+                    if (info.IsVisible)
                     {
-                        if (info.Pane.Visible)
-                        {
-                            info.Pane.Visible = false;
-                        }
+                        info.IsVisible = false;
+                        info.HostControl.PositionBar(0, 0, 0, 0, false, IntPtr.Zero);
+                        ForceExcelRelayout(info);
                     }
-                    catch { }
                 }
             }
         }
@@ -460,29 +525,15 @@ namespace ExcelSupport.Host
 
             ExcelAsyncUtil.QueueAsMacro(() =>
             {
-                var targetDock = settings.DockBottom
-                    ? MsoCTPDockPosition.msoCTPDockPositionBottom
-                    : MsoCTPDockPosition.msoCTPDockPositionTop;
-                int targetHeight = CalculatePaneHeight(settings.TabHeight);
-
                 lock (_lock)
                 {
-                    CleanUpDeadPanes();
-                    foreach (var info in _panes)
+                    CleanUpDeadHosts();
+                    foreach (var info in _hosts)
                     {
-                        try
+                        if (info.IsVisible)
                         {
-                            if (info.Pane.DockPosition != targetDock)
-                            {
-                                info.Pane.DockPosition = targetDock;
-                            }
-                            if (info.Pane.Height != targetHeight)
-                            {
-                                info.Pane.Height = targetHeight;
-                            }
-                            info.HostControl.RefreshHeaderRemoval();
+                            ForceExcelRelayout(info);
                         }
-                        catch { }
                     }
                 }
             });
@@ -498,13 +549,13 @@ namespace ExcelSupport.Host
                 try { isWinVisible = window.Visible; } catch { isWinVisible = true; }
                 if (!isWinVisible) return;
 
-                var pane = EnsureCreatedForWindow(window, viewModel);
-                if (pane != null && !pane.Visible)
+                var host = EnsureCreatedForWindow(window, viewModel);
+                if (host != null && !host.IsVisible)
                 {
-                    pane.Visible = true;
+                    host.IsVisible = true;
+                    ForceExcelRelayout(host);
                     VisibilityChanged?.Invoke(true);
                 }
-                RefreshActivePaneHeaderRemoval(window);
             }
             catch { }
         }
@@ -515,34 +566,19 @@ namespace ExcelSupport.Host
 
             try
             {
-                var pane = EnsureCreatedForActiveWindow(viewModel);
-                if (pane != null && !pane.Visible)
+                var app = (ExcelApp)ExcelDnaUtil.Application;
+                ExcelWindow? activeWindow = null;
+                try
                 {
-                    pane.Visible = true;
-                    VisibilityChanged?.Invoke(true);
-                }
-                var activeInfo = GetPaneInfoForActiveWindow();
-                activeInfo?.HostControl.RefreshHeaderRemoval();
-            }
-            catch { }
-        }
-
-        private static void RefreshActivePaneHeaderRemoval(ExcelWindow? window)
-        {
-            if (window == null) return;
-            try
-            {
-                int hwnd = window.Hwnd;
-                lock (_lock)
-                {
-                    foreach (var info in _panes)
+                    activeWindow = app.ActiveWindow;
+                    if (activeWindow != null)
                     {
-                        if (info.WindowHwnd == hwnd)
-                        {
-                            info.HostControl.RefreshHeaderRemoval();
-                            break;
-                        }
+                        AutoRestoreForWindow(activeWindow, viewModel);
                     }
+                }
+                finally
+                {
+                    if (activeWindow != null) Marshal.ReleaseComObject(activeWindow);
                 }
             }
             catch { }
@@ -641,7 +677,7 @@ namespace ExcelSupport.Host
                             }
                             else
                             {
-                                CleanUpDeadPanes();
+                                CleanUpDeadHosts();
                                 foreach (var h in hwnds)
                                 {
                                     _closingWindowHwnds.Remove(h);
@@ -658,16 +694,27 @@ namespace ExcelSupport.Host
         {
             lock (_lock)
             {
-                foreach (var info in _panes.ToArray())
+                foreach (var info in _hosts.ToArray())
                 {
-                    try
+                    bool wasVisible = info.IsVisible;
+                    info.DisposeHost();
+                    if (wasVisible && IsWindow(info.MainHwnd))
                     {
-                        info.Pane.Visible = false;
-                        info.Pane.Delete();
+                        try
+                        {
+                            if (GetClientRect(info.MainHwnd, out RECT rc))
+                            {
+                                int w = Math.Max(0, rc.Right - rc.Left);
+                                int h = Math.Max(0, rc.Bottom - rc.Top);
+                                IntPtr lParam = new IntPtr((h << 16) | (w & 0xFFFF));
+                                IntPtr wParam = IsZoomed(info.MainHwnd) ? new IntPtr(2) : IntPtr.Zero;
+                                SendMessage(info.MainHwnd, WM_SIZE, wParam, lParam);
+                            }
+                        }
+                        catch { }
                     }
-                    catch { }
                 }
-                _panes.Clear();
+                _hosts.Clear();
             }
         }
     }
