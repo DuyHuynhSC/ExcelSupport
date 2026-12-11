@@ -59,6 +59,26 @@ namespace ExcelSupport.Services
                 },
                 new PaletteCommandItem
                 {
+                    Id = "toggle_workbook_tab_bar",
+                    TitleKey = "btnToggleWorkbookTabBar",
+                    DescriptionKey = "btnToggleWorkbookTabBar_SuperTip",
+                    CategoryKey = "grpNavExplorer",
+                    IconEmoji = "🗂️",
+                    Keywords = new List<string> { "tab", "workbook tab", "office tab", "thanh tab", "tab ngang", "tabs" },
+                    Action = () => WorkbookTabBarRegistry.ToggleTabBarAuto()
+                },
+                new PaletteCommandItem
+                {
+                    Id = "workbook_tab_bar_settings",
+                    TitleKey = "TabBarSettings_WindowTitle",
+                    DescriptionKey = "TabBarSettings_HeaderDesc",
+                    CategoryKey = "grpNavExplorer",
+                    IconEmoji = "🎨",
+                    Keywords = new List<string> { "tab settings", "cai dat tab", "font", "color", "style", "office tab", "size" },
+                    Action = () => WorkbookTabBarSettingsDialog.ShowDialogWindow(AddInEvents.MainViewModel?.IsDarkTheme ?? false)
+                },
+                new PaletteCommandItem
+                {
                     Id = "refresh_tree",
                     TitleKey = "btnRefreshTree",
                     DescriptionKey = "btnRefreshTree_SuperTip",

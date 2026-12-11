@@ -13,6 +13,16 @@
                         getSupertip='GetRibbonSupertip'
                         getPressed='GetTaskPanePressed' 
                         onAction='OnToggleTaskPane' />
+
+          <toggleButton id='btnToggleWorkbookTabBar'
+                        size='large'
+                        image='workbook_tabs_icon'
+                        getVisible='GetControlVisible'
+                        getLabel='GetRibbonLabel'
+                        getScreentip='GetRibbonScreentip'
+                        getSupertip='GetRibbonSupertip'
+                        getPressed='GetWorkbookTabBarPressed'
+                        onAction='OnToggleWorkbookTabBar' />
           
           <button id='btnCommandPalette'
                   size='large'

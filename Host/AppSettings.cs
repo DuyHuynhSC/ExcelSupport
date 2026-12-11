@@ -9,6 +9,7 @@ namespace ExcelSupport.Host
         private const string TaskPaneOpenKey = "IsTaskPaneOpen";
         private const string LanguageKey = "AppLanguage";
         private const string QuickActionBarKey = "IsQuickActionBarEnabled";
+        private const string WorkbookTabBarOpenKey = "IsWorkbookTabBarOpen";
 
         /// <summary>
         /// Trạng thái TaskPane được lưu trong Windows Registry (HKCU) để duy trì giữa các phiên Excel
@@ -17,6 +18,15 @@ namespace ExcelSupport.Host
         {
             get => GetBool(TaskPaneOpenKey, false);
             set => SetBool(TaskPaneOpenKey, value);
+        }
+
+        /// <summary>
+        /// Trạng thái Thanh Tab ngang Workbook được lưu trong Windows Registry (HKCU)
+        /// </summary>
+        public static bool IsWorkbookTabBarAutoOpen
+        {
+            get => GetBool(WorkbookTabBarOpenKey, false);
+            set => SetBool(WorkbookTabBarOpenKey, value);
         }
 
         public static string CurrentLanguage

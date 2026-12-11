@@ -267,6 +267,89 @@ namespace ExcelSupport
             }
         }
 
+        private void OnRequestCreateNewWorkbook()
+        {
+            if (_excelApp == null) return;
+
+            ExcelDna.Integration.ExcelAsyncUtil.QueueAsMacro(() =>
+            {
+                Workbooks? workbooks = null;
+                Workbook? newWb = null;
+                try
+                {
+                    workbooks = _excelApp.Workbooks;
+                    newWb = workbooks?.Add();
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"Create New Workbook error: {ex.Message}");
+                }
+                finally
+                {
+                    if (newWb != null) Marshal.ReleaseComObject(newWb);
+                    if (workbooks != null) Marshal.ReleaseComObject(workbooks);
+                }
+            });
+        }
+
+        private void OnRequestCloseOtherWorkbooks(string keepWorkbookName)
+        {
+            if (_excelApp == null || string.IsNullOrEmpty(keepWorkbookName)) return;
+
+            ExcelDna.Integration.ExcelAsyncUtil.QueueAsMacro(() =>
+            {
+                Workbooks? workbooks = null;
+                var namesToClose = new System.Collections.Generic.List<string>();
+                try
+                {
+                    workbooks = _excelApp.Workbooks;
+                    if (workbooks == null) return;
+
+                    int count = workbooks.Count;
+                    for (int i = 1; i <= count; i++)
+                    {
+                        Workbook? wb = null;
+                        try
+                        {
+                            wb = workbooks[i];
+                            if (wb != null && !string.Equals(wb.Name, keepWorkbookName, StringComparison.OrdinalIgnoreCase))
+                            {
+                                namesToClose.Add(wb.Name);
+                            }
+                        }
+                        catch { }
+                        finally
+                        {
+                            if (wb != null) Marshal.ReleaseComObject(wb);
+                        }
+                    }
+
+                    foreach (var wbName in namesToClose)
+                    {
+                        Workbook? targetWb = null;
+                        try
+                        {
+                            targetWb = workbooks[wbName];
+                            targetWb?.Close();
+                        }
+                        catch { }
+                        finally
+                        {
+                            if (targetWb != null) Marshal.ReleaseComObject(targetWb);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"Close Other Workbooks error: {ex.Message}");
+                }
+                finally
+                {
+                    if (workbooks != null) Marshal.ReleaseComObject(workbooks);
+                }
+            });
+        }
+
         private void OnRequestSetSheetTabColor(string workbookName, string sheetName, Color? color)
         {
             if (_excelApp == null) return;

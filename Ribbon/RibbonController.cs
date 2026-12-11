@@ -113,6 +113,10 @@ namespace ExcelSupport.Ribbon
             {
                 return CreateNavigatorBitmap();
             }
+            if (imageId == "workbook_tabs_icon")
+            {
+                return CreateWorkbookTabsBitmap();
+            }
             if (imageId == "compare_icon")
             {
                 return CreateCompareBitmap();
@@ -840,6 +844,51 @@ namespace ExcelSupport.Ribbon
             return bmp;
         }
 
+        private Bitmap CreateWorkbookTabsBitmap()
+        {
+            var bmp = new Bitmap(32, 32);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.Clear(Color.Transparent);
+
+                // Thanh nền phía trên
+                using (var barBrush = new SolidBrush(Color.FromArgb(226, 232, 240)))
+                {
+                    FillRoundedRectangle(g, barBrush, new Rectangle(2, 5, 28, 22), 4);
+                }
+                using (var borderPen = new Pen(Color.FromArgb(148, 163, 184), 1f))
+                {
+                    DrawRoundedRectangle(g, borderPen, new Rectangle(2, 5, 28, 22), 4);
+                }
+
+                // Tab 1 (Active - màu xanh Excel)
+                using (var activeBrush = new LinearGradientBrush(new Rectangle(3, 7, 13, 10),
+                    Color.FromArgb(33, 115, 70), Color.FromArgb(16, 124, 65), 45f))
+                {
+                    FillRoundedRectangle(g, activeBrush, new Rectangle(3, 7, 13, 10), 3);
+                }
+
+                // Tab 2 (Inactive)
+                using (var tabBrush = new SolidBrush(Color.FromArgb(248, 250, 252)))
+                using (var tabPen = new Pen(Color.FromArgb(148, 163, 184), 1f))
+                {
+                    FillRoundedRectangle(g, tabBrush, new Rectangle(17, 8, 11, 9), 2);
+                    DrawRoundedRectangle(g, tabPen, new Rectangle(17, 8, 11, 9), 2);
+                }
+
+                // Vùng bảng tính bên dưới
+                using (var sheetBrush = new SolidBrush(Color.White))
+                using (var sheetPen = new Pen(Color.FromArgb(33, 115, 70), 1.2f))
+                {
+                    FillRoundedRectangle(g, sheetBrush, new Rectangle(3, 16, 26, 10), 2);
+                    DrawRoundedRectangle(g, sheetPen, new Rectangle(3, 16, 26, 10), 2);
+                }
+            }
+            return bmp;
+        }
+
         private Bitmap CreateNavigatorBitmap()
         {
             // Tạo icon độ phân giải cao 32x32 với khử răng cưa chuẩn Office
@@ -939,6 +988,11 @@ namespace ExcelSupport.Ribbon
                 _ribbon?.InvalidateControl("btnToggleTaskPane");
             };
 
+            WorkbookTabBarRegistry.VisibilityChanged += isVisible =>
+            {
+                _ribbon?.InvalidateControl("btnToggleWorkbookTabBar");
+            };
+
             Services.LocalizationService.LanguageChanged += lang =>
             {
                 _ribbon?.Invalidate();
@@ -1010,6 +1064,19 @@ namespace ExcelSupport.Ribbon
             if (AddInEvents.MainViewModel != null)
             {
                 TaskPaneRegistry.ToggleTaskPane(AddInEvents.MainViewModel, pressed);
+            }
+        }
+
+        public bool GetWorkbookTabBarPressed(IRibbonControl control)
+        {
+            return WorkbookTabBarRegistry.IsTabBarVisible;
+        }
+
+        public void OnToggleWorkbookTabBar(IRibbonControl control, bool pressed)
+        {
+            if (AddInEvents.MainViewModel != null)
+            {
+                WorkbookTabBarRegistry.ToggleTabBar(AddInEvents.MainViewModel, pressed);
             }
         }
 

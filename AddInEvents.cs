@@ -66,6 +66,8 @@ namespace ExcelSupport
                 MainViewModel.RequestActivateWorkbook += OnRequestActivateWorkbook;
                 MainViewModel.RequestActivateWorksheet += OnRequestActivateWorksheet;
                 MainViewModel.RequestCloseWorkbook += OnRequestCloseWorkbook;
+                MainViewModel.RequestCloseOtherWorkbooks += OnRequestCloseOtherWorkbooks;
+                MainViewModel.RequestCreateNewWorkbook += OnRequestCreateNewWorkbook;
                 MainViewModel.RequestSetSheetTabColor += OnRequestSetSheetTabColor;
                 MainViewModel.RequestSetSheetVisibility += OnRequestSetSheetVisibility;
                 MainViewModel.RequestUnhideAllSheets += OnRequestUnhideAllSheets;
@@ -113,11 +115,18 @@ namespace ExcelSupport
                 RegisterKey("^+j", "OpenTestSpecCommand");
 
                 QueueRefresh();
-                if (AppSettings.IsTaskPaneAutoOpen && MainViewModel != null)
+                if ((AppSettings.IsTaskPaneAutoOpen || AppSettings.IsWorkbookTabBarAutoOpen) && MainViewModel != null)
                 {
                     ExcelAsyncUtil.QueueAsMacro(() =>
                     {
-                        TaskPaneRegistry.AutoRestoreForActiveWindow(MainViewModel);
+                        if (AppSettings.IsTaskPaneAutoOpen)
+                        {
+                            TaskPaneRegistry.AutoRestoreForActiveWindow(MainViewModel);
+                        }
+                        if (AppSettings.IsWorkbookTabBarAutoOpen)
+                        {
+                            WorkbookTabBarRegistry.AutoRestoreForActiveWindow(MainViewModel);
+                        }
                     });
                 }
             }
@@ -147,6 +156,8 @@ namespace ExcelSupport
                 MainViewModel.RequestActivateWorkbook -= OnRequestActivateWorkbook;
                 MainViewModel.RequestActivateWorksheet -= OnRequestActivateWorksheet;
                 MainViewModel.RequestCloseWorkbook -= OnRequestCloseWorkbook;
+                MainViewModel.RequestCloseOtherWorkbooks -= OnRequestCloseOtherWorkbooks;
+                MainViewModel.RequestCreateNewWorkbook -= OnRequestCreateNewWorkbook;
                 MainViewModel.RequestSetSheetTabColor -= OnRequestSetSheetTabColor;
                 MainViewModel.RequestSetSheetVisibility -= OnRequestSetSheetVisibility;
                 MainViewModel.RequestUnhideAllSheets -= OnRequestUnhideAllSheets;
@@ -168,6 +179,7 @@ namespace ExcelSupport
             Services.QuickActionBarService.CloseBar();
 
             TaskPaneRegistry.DetachTaskPane();
+            WorkbookTabBarRegistry.DetachAll();
 
             if (_excelApp != null)
             {
@@ -275,11 +287,18 @@ namespace ExcelSupport
         private void ExcelApp_NewWorkbook(Workbook Wb)
         {
             QueueRefresh();
-            if (AppSettings.IsTaskPaneAutoOpen && MainViewModel != null)
+            if ((AppSettings.IsTaskPaneAutoOpen || AppSettings.IsWorkbookTabBarAutoOpen) && MainViewModel != null)
             {
                 ExcelAsyncUtil.QueueAsMacro(() =>
                 {
-                    TaskPaneRegistry.AutoRestoreForActiveWindow(MainViewModel);
+                    if (AppSettings.IsTaskPaneAutoOpen)
+                    {
+                        TaskPaneRegistry.AutoRestoreForActiveWindow(MainViewModel);
+                    }
+                    if (AppSettings.IsWorkbookTabBarAutoOpen)
+                    {
+                        WorkbookTabBarRegistry.AutoRestoreForActiveWindow(MainViewModel);
+                    }
                 });
             }
         }
@@ -287,11 +306,18 @@ namespace ExcelSupport
         private void ExcelApp_WorkbookOpen(Workbook Wb)
         {
             QueueRefresh();
-            if (AppSettings.IsTaskPaneAutoOpen && MainViewModel != null)
+            if ((AppSettings.IsTaskPaneAutoOpen || AppSettings.IsWorkbookTabBarAutoOpen) && MainViewModel != null)
             {
                 ExcelAsyncUtil.QueueAsMacro(() =>
                 {
-                    TaskPaneRegistry.AutoRestoreForActiveWindow(MainViewModel);
+                    if (AppSettings.IsTaskPaneAutoOpen)
+                    {
+                        TaskPaneRegistry.AutoRestoreForActiveWindow(MainViewModel);
+                    }
+                    if (AppSettings.IsWorkbookTabBarAutoOpen)
+                    {
+                        WorkbookTabBarRegistry.AutoRestoreForActiveWindow(MainViewModel);
+                    }
                 });
             }
         }
@@ -301,6 +327,7 @@ namespace ExcelSupport
             try
             {
                 TaskPaneRegistry.OnWorkbookBeforeClose(Wb);
+                WorkbookTabBarRegistry.OnWorkbookBeforeClose(Wb);
             }
             catch { }
 
@@ -337,9 +364,16 @@ namespace ExcelSupport
         private void ExcelApp_WindowActivate(Workbook Wb, Window Wn)
         {
             QueueActiveSelectionSync();
-            if (AppSettings.IsTaskPaneAutoOpen && MainViewModel != null)
+            if (MainViewModel != null)
             {
-                TaskPaneRegistry.AutoRestoreForWindow(Wn, MainViewModel);
+                if (AppSettings.IsTaskPaneAutoOpen)
+                {
+                    TaskPaneRegistry.AutoRestoreForWindow(Wn, MainViewModel);
+                }
+                if (AppSettings.IsWorkbookTabBarAutoOpen)
+                {
+                    WorkbookTabBarRegistry.AutoRestoreForWindow(Wn, MainViewModel);
+                }
             }
         }
 

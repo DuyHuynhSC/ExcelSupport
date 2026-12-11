@@ -270,6 +270,9 @@ namespace ExcelSupport.ViewModels
         public ICommand ActivateWorkbookCommand { get; }
         public ICommand ActivateWorksheetCommand { get; }
         public ICommand CloseWorkbookCommand { get; }
+        public ICommand CloseOtherWorkbooksCommand { get; }
+        public ICommand CreateNewWorkbookCommand { get; }
+        public ICommand RefreshWorkbooksCommand { get; }
         public ICommand ToggleWorkbookSortCommand { get; }
         public ICommand ToggleSheetSortCommand { get; }
         public ICommand ToggleShowHiddenSheetsCommand { get; }
@@ -289,6 +292,8 @@ namespace ExcelSupport.ViewModels
         public event Action<string>? RequestActivateWorkbook;
         public event Action<string, string>? RequestActivateWorksheet;
         public event Action<string>? RequestCloseWorkbook;
+        public event Action<string>? RequestCloseOtherWorkbooks;
+        public event Action? RequestCreateNewWorkbook;
         public event Action<string, string, Color?>? RequestSetSheetTabColor;
         public event Action<string, string, int>? RequestSetSheetVisibility;
         public event Action<string>? RequestUnhideAllSheets;
@@ -342,6 +347,22 @@ namespace ExcelSupport.ViewModels
                     RequestCloseWorkbook?.Invoke(wbName);
                 }
             });
+
+            CloseOtherWorkbooksCommand = new RelayCommand(param =>
+            {
+                string? keepName = null;
+                if (param is WorkbookNodeViewModel wb) keepName = wb.WorkbookName;
+                else if (param is string wbName) keepName = wbName;
+                else if (SelectedWorkbook != null) keepName = SelectedWorkbook.WorkbookName;
+
+                if (!string.IsNullOrEmpty(keepName))
+                {
+                    RequestCloseOtherWorkbooks?.Invoke(keepName!);
+                }
+            });
+
+            CreateNewWorkbookCommand = new RelayCommand(_ => RequestCreateNewWorkbook?.Invoke());
+            RefreshWorkbooksCommand = new RelayCommand(_ => AddInEvents.Instance?.RefreshWorkbookTreePublic());
 
             ToggleWorkbookSortCommand = new RelayCommand(_ =>
             {
@@ -733,6 +754,14 @@ namespace ExcelSupport.ViewModels
         public void NotifyUnhideAllSheets(string wbName)
         {
             RequestUnhideAllSheets?.Invoke(wbName);
+        }
+
+        public void RefreshTabDisplayNames()
+        {
+            foreach (var wb in Workbooks)
+            {
+                wb.NotifyDisplayNameChanged();
+            }
         }
     }
 

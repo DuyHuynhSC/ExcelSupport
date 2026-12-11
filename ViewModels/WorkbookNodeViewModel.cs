@@ -12,7 +12,29 @@ namespace ExcelSupport.ViewModels
         public string WorkbookName
         {
             get => _workbookName;
-            set => SetProperty(ref _workbookName, value);
+            set
+            {
+                if (SetProperty(ref _workbookName, value))
+                {
+                    OnPropertyChanged(nameof(TabDisplayName));
+                }
+            }
+        }
+
+        public string TabDisplayName
+        {
+            get
+            {
+                if (Services.WorkbookTabBarSettingsService.Current.HideFileExtension && !string.IsNullOrEmpty(_workbookName))
+                {
+                    string withoutExt = System.IO.Path.GetFileNameWithoutExtension(_workbookName);
+                    if (!string.IsNullOrEmpty(withoutExt))
+                    {
+                        return withoutExt;
+                    }
+                }
+                return _workbookName;
+            }
         }
 
         public string FilePath
@@ -37,6 +59,7 @@ namespace ExcelSupport.ViewModels
         public ICommand CreateTocCommand { get; }
         public ICommand UnhideAllSheetsCommand { get; }
         public ICommand CloseWorkbookCommand { get; }
+        public ICommand CloseOtherWorkbooksCommand { get; }
         public ICommand SortOriginalCommand { get; }
         public ICommand SortAscendingCommand { get; }
         public ICommand SortDescendingCommand { get; }
@@ -79,6 +102,11 @@ namespace ExcelSupport.ViewModels
             CloseWorkbookCommand = new RelayCommand(_ =>
             {
                 AddInEvents.MainViewModel?.CloseWorkbookCommand.Execute(WorkbookName);
+            });
+
+            CloseOtherWorkbooksCommand = new RelayCommand(_ =>
+            {
+                AddInEvents.MainViewModel?.CloseOtherWorkbooksCommand.Execute(WorkbookName);
             });
 
             SortOriginalCommand = new RelayCommand(_ =>
@@ -137,6 +165,11 @@ namespace ExcelSupport.ViewModels
         public void NotifyWorksheetsUpdated()
         {
             OnPropertyChanged(nameof(SheetCount));
+        }
+
+        public void NotifyDisplayNameChanged()
+        {
+            OnPropertyChanged(nameof(TabDisplayName));
         }
     }
 }
