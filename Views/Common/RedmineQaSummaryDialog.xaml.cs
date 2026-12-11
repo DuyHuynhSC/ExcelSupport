@@ -34,7 +34,9 @@ namespace ExcelSupport.Views
 
         private ProjectProfile _profile;
         private RedmineMultiModuleSearchResult? _lastResult;
+        private List<RedmineIssueItem> _baseIssues = new List<RedmineIssueItem>();
         private bool _hasAppliedDefaultTracker = false;
+        private bool _isUpdatingGridFilters = false;
 
         private sealed class FilterComboOption<T>
         {
@@ -152,6 +154,14 @@ namespace ExcelSupport.Views
             };
             cboPhaseFindBug.SelectedIndex = 0;
 
+            cboGridSubjectOp.ItemsSource = new List<FilterComboOption<bool>>
+            {
+                new FilterComboOption<bool> { Value = true, Label = LocalizationService.Get("Redmine_OpContains", "Contains") },
+                new FilterComboOption<bool> { Value = false, Label = LocalizationService.Get("Redmine_OpNotContains", "Not contains") }
+            };
+            cboGridSubjectOp.SelectedIndex = 0;
+            PopulateGridFilterDropdowns(new List<RedmineIssueItem>(), resetSelection: true);
+
             string allLabel = LocalizationService.Get("Redmine_OptAll", "Tất cả");
             cboTracker.ItemsSource = new List<RedmineLookupItem> { new RedmineLookupItem { Id = 0, Name = allLabel } };
             cboTracker.SelectedIndex = 0;
@@ -257,16 +267,9 @@ namespace ExcelSupport.Views
                     txtErrorMsg.Text = result.ErrorMessage;
                     pnlModuleSummaries.Visibility = Visibility.Collapsed;
                     dgModuleSummaries.ItemsSource = null;
-                    dgIssues.ItemsSource = null;
-                    UpdateCounts(0, 0, 0, 0);
+                    SetBaseIssuesAndApplyFilters(new List<RedmineIssueItem>(), resetGridFilters: true);
                     return;
                 }
-
-                UpdateCounts(
-                    result.TotalConfirmedCount,
-                    result.TotalFeedbackCount,
-                    result.TotalResolvedCount,
-                    result.TotalOpenQaCount);
 
                 if (result.ModuleSummaries.Count > 1)
                 {
@@ -284,12 +287,9 @@ namespace ExcelSupport.Views
                     dgModuleSummaries.ItemsSource = null;
                 }
 
-                dgIssues.ItemsSource = result.AllIssues;
-                txtEmptyResult.Visibility = result.AllIssues.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                SetBaseIssuesAndApplyFilters(result.AllIssues, resetGridFilters: false);
                 btnOpenRedmine.IsEnabled = !string.IsNullOrWhiteSpace(result.PrimaryRedmineFilterUrl);
                 btnCopySummary.IsEnabled = true;
-                btnExportNewSheet.IsEnabled = result.AllIssues.Count > 0;
-                btnSmartUpsert.IsEnabled = result.AllIssues.Count > 0;
             }
             catch (Exception ex)
             {
@@ -342,20 +342,157 @@ namespace ExcelSupport.Views
             txtTotalOpenCount.Text = totalOpen.ToString();
         }
 
+        private void SetBaseIssuesAndApplyFilters(List<RedmineIssueItem> issues, bool resetGridFilters = false)
+        {
+            _baseIssues = issues ?? new List<RedmineIssueItem>();
+            PopulateGridFilterDropdowns(_baseIssues, resetGridFilters);
+            ApplyGridFilters();
+        }
+
+        private void PopulateGridFilterDropdowns(List<RedmineIssueItem> source, bool resetSelection)
+        {
+            _isUpdatingGridFilters = true;
+            try
+            {
+                string allLabel = LocalizationService.Get("Redmine_OptAll", "Tất cả");
+
+                void BindColumnCombo(System.Windows.Controls.ComboBox combo, Func<RedmineIssueItem, string?> selector)
+                {
+                    string prevValue = resetSelection
+                        ? string.Empty
+                        : ((combo.SelectedItem as FilterComboOption<string>)?.Value ?? string.Empty);
+
+                    var options = new List<FilterComboOption<string>>
+                    {
+                        new FilterComboOption<string> { Value = string.Empty, Label = allLabel }
+                    };
+
+                    var distinctVals = source
+                        .Select(selector)
+                        .Where(v => !string.IsNullOrWhiteSpace(v))
+                        .Select(v => v!.Trim())
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .OrderBy(v => v, StringComparer.OrdinalIgnoreCase);
+
+                    foreach (var val in distinctVals)
+                    {
+                        options.Add(new FilterComboOption<string> { Value = val, Label = val });
+                    }
+
+                    combo.ItemsSource = options;
+                    var matched = !string.IsNullOrEmpty(prevValue)
+                        ? options.FirstOrDefault(o => string.Equals(o.Value, prevValue, StringComparison.OrdinalIgnoreCase))
+                        : null;
+                    combo.SelectedItem = matched ?? options[0];
+                }
+
+                BindColumnCombo(cboGridTracker, x => x.TrackerName);
+                BindColumnCombo(cboGridStatus, x => x.StatusName);
+                BindColumnCombo(cboGridPriority, x => x.PriorityName);
+                BindColumnCombo(cboGridModule, x => x.ModuleValue);
+                BindColumnCombo(cboGridPhase, x => x.PhaseFindBug);
+                BindColumnCombo(cboGridAssignee, x => x.AssigneeName);
+
+                if (resetSelection)
+                {
+                    cboGridSubjectOp.SelectedIndex = 0;
+                    txtGridSubjectFilter.Text = string.Empty;
+                }
+            }
+            finally
+            {
+                _isUpdatingGridFilters = false;
+            }
+        }
+
+        private void ApplyGridFilters()
+        {
+            if (_isUpdatingGridFilters) return;
+
+            string trackerFilter = (cboGridTracker.SelectedItem as FilterComboOption<string>)?.Value ?? string.Empty;
+            string statusFilter = (cboGridStatus.SelectedItem as FilterComboOption<string>)?.Value ?? string.Empty;
+            string priorityFilter = (cboGridPriority.SelectedItem as FilterComboOption<string>)?.Value ?? string.Empty;
+            string moduleFilter = (cboGridModule.SelectedItem as FilterComboOption<string>)?.Value ?? string.Empty;
+            string phaseFilter = (cboGridPhase.SelectedItem as FilterComboOption<string>)?.Value ?? string.Empty;
+            string assigneeFilter = (cboGridAssignee.SelectedItem as FilterComboOption<string>)?.Value ?? string.Empty;
+            bool isContains = (cboGridSubjectOp.SelectedItem as FilterComboOption<bool>)?.Value ?? true;
+            string subjectText = txtGridSubjectFilter.Text?.Trim() ?? string.Empty;
+
+            IEnumerable<RedmineIssueItem> query = _baseIssues;
+
+            if (!string.IsNullOrEmpty(trackerFilter))
+                query = query.Where(x => string.Equals(x.TrackerName?.Trim(), trackerFilter, StringComparison.OrdinalIgnoreCase));
+
+            if (!string.IsNullOrEmpty(statusFilter))
+                query = query.Where(x => string.Equals(x.StatusName?.Trim(), statusFilter, StringComparison.OrdinalIgnoreCase));
+
+            if (!string.IsNullOrEmpty(priorityFilter))
+                query = query.Where(x => string.Equals(x.PriorityName?.Trim(), priorityFilter, StringComparison.OrdinalIgnoreCase));
+
+            if (!string.IsNullOrEmpty(moduleFilter))
+                query = query.Where(x => string.Equals(x.ModuleValue?.Trim(), moduleFilter, StringComparison.OrdinalIgnoreCase));
+
+            if (!string.IsNullOrEmpty(phaseFilter))
+                query = query.Where(x => string.Equals(x.PhaseFindBug?.Trim(), phaseFilter, StringComparison.OrdinalIgnoreCase));
+
+            if (!string.IsNullOrEmpty(assigneeFilter))
+                query = query.Where(x => string.Equals(x.AssigneeName?.Trim(), assigneeFilter, StringComparison.OrdinalIgnoreCase));
+
+            if (!string.IsNullOrEmpty(subjectText))
+            {
+                query = query.Where(x =>
+                {
+                    bool matched = (x.Subject ?? string.Empty).IndexOf(subjectText, StringComparison.OrdinalIgnoreCase) >= 0;
+                    return isContains ? matched : !matched;
+                });
+            }
+
+            var filtered = query.ToList();
+            dgIssues.ItemsSource = filtered;
+            txtEmptyResult.Visibility = filtered.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            txtGridFilterCount.Text = _baseIssues.Count > 0 ? $"{filtered.Count} / {_baseIssues.Count}" : string.Empty;
+
+            int confirmed = 0, feedback = 0, resolved = 0;
+            foreach (var item in filtered)
+            {
+                if (string.Equals(item.StatusName, "Confirmed", StringComparison.OrdinalIgnoreCase)) confirmed++;
+                else if (string.Equals(item.StatusName, "Feedback", StringComparison.OrdinalIgnoreCase)) feedback++;
+                else if (string.Equals(item.StatusName, "Resolved", StringComparison.OrdinalIgnoreCase)) resolved++;
+            }
+            UpdateCounts(confirmed, feedback, resolved, filtered.Count);
+
+            btnExportNewSheet.IsEnabled = filtered.Count > 0;
+            btnSmartUpsert.IsEnabled = filtered.Count > 0;
+        }
+
+        private void GridFilter_Changed(object sender, SelectionChangedEventArgs e)
+        {
+            ApplyGridFilters();
+        }
+
+        private void TxtGridSubjectFilter_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            ApplyGridFilters();
+        }
+
+        private void BtnClearGridFilter_Click(object sender, RoutedEventArgs e)
+        {
+            PopulateGridFilterDropdowns(_baseIssues, resetSelection: true);
+            ApplyGridFilters();
+        }
+
         private void DgModuleSummaries_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_lastResult == null) return;
 
             if (dgModuleSummaries.SelectedItem is RedmineModuleSummaryItem selected)
             {
-                dgIssues.ItemsSource = selected.Issues;
-                txtEmptyResult.Visibility = selected.Issues.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                SetBaseIssuesAndApplyFilters(selected.Issues);
                 btnShowAllModules.IsEnabled = true;
             }
             else
             {
-                dgIssues.ItemsSource = _lastResult.AllIssues;
-                txtEmptyResult.Visibility = _lastResult.AllIssues.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                SetBaseIssuesAndApplyFilters(_lastResult.AllIssues);
                 btnShowAllModules.IsEnabled = false;
             }
         }
@@ -364,8 +501,7 @@ namespace ExcelSupport.Views
         {
             if (_lastResult == null) return;
             dgModuleSummaries.SelectedItem = null;
-            dgIssues.ItemsSource = _lastResult.AllIssues;
-            txtEmptyResult.Visibility = _lastResult.AllIssues.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            SetBaseIssuesAndApplyFilters(_lastResult.AllIssues);
             btnShowAllModules.IsEnabled = false;
         }
 

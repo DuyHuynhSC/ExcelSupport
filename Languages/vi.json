@@ -1763,5 +1763,8 @@
   "Redmine_UpsertErrNoActiveSheet": "Không tìm thấy Sheet đang mở để cập nhật.",
   "Redmine_UpsertErrNoIdCol": "Không tìm thấy cột #ID trong 5 dòng đầu của Sheet hiện tại. Hãy dùng 'Xuất Sheet Mới' hoặc đảm bảo dòng tiêu đề có cột '#ID'.",
   "Redmine_FilterPhaseFindBug": "Phase find bug:",
-  "Redmine_ColPhaseFindBug": "Phase Find Bug"
+  "Redmine_ColPhaseFindBug": "Phase Find Bug",
+  "Redmine_OpContains": "Chứa (Contains)",
+  "Redmine_OpNotContains": "Không chứa (Not contains)",
+  "Redmine_BtnClearGridFilter": "✖ Xóa lọc"
 }
