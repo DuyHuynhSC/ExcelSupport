@@ -79,7 +79,7 @@ Sau khi định nghĩa các `KeyName`, agent **PHẢI** bổ sung ngay vào cả
 
 ## 5. Quy Tắc Ổn Định & An Toàn Luồng Excel COM
 
-1. **Owner Window:** Khi mở dialog từ Excel hoặc từ form khác, luôn gắn owner (`WindowInteropHelper` hoặc `Owner = this`) để dialog không bị chìm xuống dưới Excel và người dùng không click nhầm vào sheet khi modal đang mở.
+1. **Owner Window & Keyboard Interop (Bắt buộc):** Khi mở dialog WPF từ Excel, luôn gắn owner (`WindowInteropHelper`) và gọi `System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(window)` trước `Show()` / `ShowDialog()` để Excel không chiếm sự kiện gõ phím của các ô `TextBox`.
 2. **Không Mutate Collection Trong Vòng Lặp:** Khi lưu danh sách (VD: Profile, Rule), không vừa `foreach` vừa sửa trực tiếp collection đó. Dùng phương thức atomic (như `SaveAllProfiles` với bản copy mới `new List<T>(items)`).
 3. **Try-Catch UI Handlers:** Các sự kiện click quan trọng (`OnSaveClick`, `OnDeleteClick`, `OnExecuteClick`) phải luôn bọc trong `try / catch` để tránh crash cả tiến trình `EXCEL.EXE`.
 

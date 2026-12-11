@@ -106,6 +106,7 @@ namespace ExcelSupport.Views
                 catch { }
 
                 _currentInstance = dlg;
+                System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(dlg);
                 dlg.Show();
                 dlg.Activate();
             }
