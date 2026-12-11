@@ -75,6 +75,10 @@ namespace ExcelSupport.Host
         private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
 
         [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+        [DllImport("user32.dll")]
         private static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
 
         private const int WM_SHOWWINDOW = 0x0018;
@@ -83,6 +87,8 @@ namespace ExcelSupport.Host
         private const uint WM_SIZE = 0x0005;
         private const uint SWP_NOSIZE = 0x0001;
         private const uint SWP_NOMOVE = 0x0002;
+        private const uint SWP_NOZORDER = 0x0004;
+        private const uint SWP_NOACTIVATE = 0x0010;
         private const uint GW_HWNDPREV = 3;
 
         #endregion
@@ -95,6 +101,9 @@ namespace ExcelSupport.Host
             private int _lastAppliedCx = int.MinValue;
             private int _lastAppliedCy = int.MinValue;
 
+            public int AppliedOffsetTop { get; private set; }
+            public int AppliedReducedHeight { get; private set; }
+
             public XlDeskWatcher(TabBarWindowHost owner)
             {
                 _owner = owner;
@@ -106,6 +115,16 @@ namespace ExcelSupport.Host
                 _lastAppliedY = int.MinValue;
                 _lastAppliedCx = int.MinValue;
                 _lastAppliedCy = int.MinValue;
+            }
+
+            public void RecordDirectLayout(int x, int y, int cx, int cy, int offsetTop, int reducedHeight)
+            {
+                _lastAppliedX = x;
+                _lastAppliedY = y;
+                _lastAppliedCx = cx;
+                _lastAppliedCy = cy;
+                AppliedOffsetTop = offsetTop;
+                AppliedReducedHeight = reducedHeight;
             }
 
             protected override void WndProc(ref Message m)
@@ -124,20 +143,11 @@ namespace ExcelSupport.Host
                             if (wp.x != _lastAppliedX || wp.y != _lastAppliedY || wp.cx != _lastAppliedCx || wp.cy != _lastAppliedCy)
                             {
                                 bool dockBottom = WorkbookTabBarSettingsService.Current.DockBottom;
-                                if (!dockBottom)
-                                {
-                                    wp.y += barH;
-                                    wp.cy = Math.Max(20, wp.cy - barH);
-                                }
-                                else
-                                {
-                                    wp.cy = Math.Max(20, wp.cy - barH);
-                                }
+                                int offsetTop = dockBottom ? 0 : barH;
+                                wp.y += offsetTop;
+                                wp.cy = Math.Max(20, wp.cy - barH);
 
-                                _lastAppliedX = wp.x;
-                                _lastAppliedY = wp.y;
-                                _lastAppliedCx = wp.cx;
-                                _lastAppliedCy = wp.cy;
+                                RecordDirectLayout(wp.x, wp.y, wp.cx, wp.cy, offsetTop, barH);
                                 Marshal.StructureToPtr(wp, m.LParam, true);
                             }
                         }
@@ -163,24 +173,34 @@ namespace ExcelSupport.Host
             public XlDeskWatcher Watcher { get; set; } = null!;
             public bool IsVisible { get; set; }
             public bool IsDetaching { get; set; }
+            private bool _isSyncing;
 
             public void SyncBarPositionFromXlDesk()
             {
-                if (IsDetaching || !IsWindow(MainHwnd) || !IsWindow(XlDeskHwnd))
-                {
-                    HostControl.PositionBar(0, 0, 0, 0, false, IntPtr.Zero);
-                    return;
-                }
-
-                // Tự động ẩn khi Excel vào Backstage View (File) hoặc XLDESK bị ẩn
-                if (!IsVisible || !IsWindowVisible(XlDeskHwnd))
-                {
-                    HostControl.PositionBar(0, 0, 0, 0, false, IntPtr.Zero);
-                    return;
-                }
-
+                if (_isSyncing) return;
+                _isSyncing = true;
                 try
                 {
+                    if (IsDetaching || !IsWindow(MainHwnd) || !IsWindow(XlDeskHwnd))
+                    {
+                        HostControl.PositionBar(0, 0, 0, 0, false, IntPtr.Zero);
+                        return;
+                    }
+
+                    // Tự động ẩn khi Excel vào Backstage View (File) hoặc XLDESK bị ẩn
+                    if (!IsVisible || !IsWindowVisible(XlDeskHwnd))
+                    {
+                        HostControl.PositionBar(0, 0, 0, 0, false, IntPtr.Zero);
+                        return;
+                    }
+
+                    // Nếu XLDESK vừa mới hiện mà chưa được trừ khoảng trống cho TabBar -> đẩy ngay
+                    if (Watcher.AppliedReducedHeight == 0)
+                    {
+                        ForceExcelRelayout(this);
+                        return;
+                    }
+
                     if (!GetWindowRect(XlDeskHwnd, out RECT deskRect)) return;
 
                     var topLeft = new POINT { X = deskRect.Left, Y = deskRect.Top };
@@ -204,6 +224,10 @@ namespace ExcelSupport.Host
                     HostControl.PositionBar(barX, barY, deskW, barH, true, prevSibling);
                 }
                 catch { }
+                finally
+                {
+                    _isSyncing = false;
+                }
             }
 
             public void DisposeHost()
@@ -394,19 +418,42 @@ namespace ExcelSupport.Host
 
         private static void ForceExcelRelayout(TabBarWindowHost info)
         {
-            if (!IsWindow(info.MainHwnd)) return;
+            if (!IsWindow(info.MainHwnd) || !IsWindow(info.XlDeskHwnd)) return;
 
             try
             {
-                info.Watcher.ResetAppliedBounds();
-                if (GetClientRect(info.MainHwnd, out RECT rc))
+                if (!GetWindowRect(info.XlDeskHwnd, out RECT deskRect)) return;
+
+                var topLeft = new POINT { X = deskRect.Left, Y = deskRect.Top };
+                MapWindowPoints(IntPtr.Zero, info.MainHwnd, ref topLeft, 1);
+
+                int curX = topLeft.X;
+                int curY = topLeft.Y;
+                int curW = deskRect.Right - deskRect.Left;
+                int curH = deskRect.Bottom - deskRect.Top;
+
+                if (curW <= 0 || curH <= 0) return;
+
+                int origY = curY - info.Watcher.AppliedOffsetTop;
+                int origH = curH + info.Watcher.AppliedReducedHeight;
+
+                if (info.IsVisible)
                 {
-                    int w = Math.Max(0, rc.Right - rc.Left);
-                    int h = Math.Max(0, rc.Bottom - rc.Top);
-                    IntPtr lParam = new IntPtr((h << 16) | (w & 0xFFFF));
-                    IntPtr wParam = IsZoomed(info.MainHwnd) ? new IntPtr(2) : IntPtr.Zero; // SIZE_MAXIMIZED = 2, SIZE_RESTORED = 0
-                    SendMessage(info.MainHwnd, WM_SIZE, wParam, lParam);
+                    int barH = CalculateBarHeight(WorkbookTabBarSettingsService.Current.TabHeight);
+                    bool dockBottom = WorkbookTabBarSettingsService.Current.DockBottom;
+                    int newOffsetTop = dockBottom ? 0 : barH;
+                    int newY = origY + newOffsetTop;
+                    int newH = Math.Max(20, origH - barH);
+
+                    info.Watcher.RecordDirectLayout(curX, newY, curW, newH, newOffsetTop, barH);
+                    SetWindowPos(info.XlDeskHwnd, IntPtr.Zero, curX, newY, curW, newH, SWP_NOZORDER | SWP_NOACTIVATE);
                 }
+                else
+                {
+                    info.Watcher.RecordDirectLayout(curX, origY, curW, origH, 0, 0);
+                    SetWindowPos(info.XlDeskHwnd, IntPtr.Zero, curX, origY, curW, origH, SWP_NOZORDER | SWP_NOACTIVATE);
+                }
+
                 info.SyncBarPositionFromXlDesk();
             }
             catch { }
@@ -696,23 +743,12 @@ namespace ExcelSupport.Host
             {
                 foreach (var info in _hosts.ToArray())
                 {
-                    bool wasVisible = info.IsVisible;
-                    info.DisposeHost();
-                    if (wasVisible && IsWindow(info.MainHwnd))
+                    if (info.IsVisible)
                     {
-                        try
-                        {
-                            if (GetClientRect(info.MainHwnd, out RECT rc))
-                            {
-                                int w = Math.Max(0, rc.Right - rc.Left);
-                                int h = Math.Max(0, rc.Bottom - rc.Top);
-                                IntPtr lParam = new IntPtr((h << 16) | (w & 0xFFFF));
-                                IntPtr wParam = IsZoomed(info.MainHwnd) ? new IntPtr(2) : IntPtr.Zero;
-                                SendMessage(info.MainHwnd, WM_SIZE, wParam, lParam);
-                            }
-                        }
-                        catch { }
+                        info.IsVisible = false;
+                        ForceExcelRelayout(info);
                     }
+                    info.DisposeHost();
                 }
                 _hosts.Clear();
             }
