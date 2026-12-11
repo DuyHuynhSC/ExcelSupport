@@ -107,37 +107,29 @@ namespace ExcelSupport.Services
 
         private static Task<RedmineUpsertResult> RunOnExcelMacroAsync(Func<ExcelApp, RedmineUpsertResult> work)
         {
-            var tcs = new TaskCompletionSource<RedmineUpsertResult>();
-
-            ExcelAsyncUtil.QueueAsMacro(() =>
+            try
             {
-                try
+                var app = AddInEvents.Instance?.ExcelAppInstance ?? (ExcelApp)ExcelDnaUtil.Application;
+                if (app == null)
                 {
-                    var app = AddInEvents.Instance?.ExcelAppInstance ?? (ExcelApp)ExcelDnaUtil.Application;
-                    if (app == null)
-                    {
-                        tcs.TrySetResult(new RedmineUpsertResult
-                        {
-                            Success = false,
-                            ErrorMessage = LocalizationService.Get("Redmine_ErrNoExcelApp", "Không tìm thấy phiên bản Excel đang hoạt động.")
-                        });
-                        return;
-                    }
-
-                    tcs.TrySetResult(work(app));
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine($"[RedmineExcelExportService] Macro error: {ex}");
-                    tcs.TrySetResult(new RedmineUpsertResult
+                    return Task.FromResult(new RedmineUpsertResult
                     {
                         Success = false,
-                        ErrorMessage = ex.Message
+                        ErrorMessage = LocalizationService.Get("Redmine_ErrNoExcelApp", "Không tìm thấy phiên bản Excel đang hoạt động.")
                     });
                 }
-            });
 
-            return tcs.Task;
+                return Task.FromResult(work(app));
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[RedmineExcelExportService] COM execution error: {ex}");
+                return Task.FromResult(new RedmineUpsertResult
+                {
+                    Success = false,
+                    ErrorMessage = ex.Message
+                });
+            }
         }
 
         private static RedmineUpsertResult ExecuteExportToNewSheet(

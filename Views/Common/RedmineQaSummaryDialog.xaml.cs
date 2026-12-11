@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using ExcelSupport.Host;
 using ExcelSupport.Models;
 using ExcelSupport.Services;
 using WpfClipboard = System.Windows.Clipboard;
@@ -93,7 +94,16 @@ namespace ExcelSupport.Views
                 var dlg = new RedmineQaSummaryDialog(profile, keywords, isDarkTheme);
                 try
                 {
-                    IntPtr excelHwnd = ExcelDna.Integration.ExcelDnaUtil.WindowHandle;
+                    IntPtr excelHwnd = IntPtr.Zero;
+                    var addIn = AddInEvents.Instance;
+                    if (addIn?.ExcelAppInstance != null)
+                    {
+                        excelHwnd = new IntPtr(addIn.ExcelAppInstance.Hwnd);
+                    }
+                    if (excelHwnd == IntPtr.Zero)
+                    {
+                        excelHwnd = ExcelDna.Integration.ExcelDnaUtil.WindowHandle;
+                    }
                     if (excelHwnd == IntPtr.Zero)
                     {
                         excelHwnd = Process.GetCurrentProcess().MainWindowHandle;
@@ -107,8 +117,8 @@ namespace ExcelSupport.Views
 
                 _currentInstance = dlg;
                 System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(dlg);
-                dlg.Show();
-                dlg.Activate();
+                dlg.ShowDialog();
+                _currentInstance = null;
             }
             catch (Exception ex)
             {
