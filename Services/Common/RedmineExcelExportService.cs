@@ -29,6 +29,7 @@ namespace ExcelSupport.Services
             Tracker,
             Status,
             Priority,
+            BugWeight,
             Module,
             PhaseFindBug,
             QaNo,
@@ -61,6 +62,7 @@ namespace ExcelSupport.Services
             AddAliases(RedmineColumnField.Tracker, "tracker", "loại", "トラッカー");
             AddAliases(RedmineColumnField.Status, "status", "trạng thái", "ステータス");
             AddAliases(RedmineColumnField.Priority, "priority", "độ ưu tiên", "優先度");
+            AddAliases(RedmineColumnField.BugWeight, "bug weight", "weight", "trọng số bug", "バグ重み");
             AddAliases(RedmineColumnField.Module, "module", "mô-đun", "モジュール");
             AddAliases(RedmineColumnField.PhaseFindBug, "phase find bug", "phase", "giai đoạn phát hiện bug", "バグ検出工程");
             AddAliases(RedmineColumnField.QaNo, "q&a no", "qa no", "q&a", "số q&a", "q&a番号");
@@ -169,7 +171,7 @@ namespace ExcelSupport.Services
                 string baseName = BuildSafeSheetNamePrefix(options);
                 ws.Name = EnsureUniqueSheetName(wb, baseName);
 
-                var columns = BuildExportColumnLayout(options);
+                var columns = BuildExportColumnLayout(options, issues);
                 int colCount = columns.Count;
                 int rowCount = issues.Count + 1;
 
@@ -549,14 +551,29 @@ namespace ExcelSupport.Services
             }
         }
 
-        private static List<(RedmineColumnField? Field, string Header)> BuildExportColumnLayout(RedmineExcelExportOptions options)
+        private static List<(RedmineColumnField? Field, string Header)> BuildExportColumnLayout(
+            RedmineExcelExportOptions options,
+            List<RedmineIssueItem> issues)
         {
+            bool includeBugWeight =
+                string.Equals(options.TrackerLabel?.Trim(), "Bug", StringComparison.OrdinalIgnoreCase) ||
+                issues.Any(i => i.BugWeight.HasValue || string.Equals(i.TrackerName?.Trim(), "Bug", StringComparison.OrdinalIgnoreCase));
+
             var cols = new List<(RedmineColumnField? Field, string Header)>
             {
                 (RedmineColumnField.Id, "#ID"),
                 (RedmineColumnField.Tracker, "Tracker"),
                 (RedmineColumnField.Status, "Status"),
-                (RedmineColumnField.Priority, "Priority"),
+                (RedmineColumnField.Priority, "Priority")
+            };
+
+            if (includeBugWeight)
+            {
+                cols.Add((RedmineColumnField.BugWeight, "Bug Weight"));
+            }
+
+            cols.AddRange(new List<(RedmineColumnField? Field, string Header)>
+            {
                 (RedmineColumnField.Module, "Module"),
                 (RedmineColumnField.PhaseFindBug, "Phase Find Bug"),
                 (RedmineColumnField.QaNo, "Q&A No"),
@@ -567,7 +584,7 @@ namespace ExcelSupport.Services
                 (RedmineColumnField.DoneRatio, "% Done"),
                 (RedmineColumnField.UpdatedOn, "Updated On"),
                 (RedmineColumnField.CreatedOn, "Created On")
-            };
+            });
 
             if (options.IncludeDescription)
             {
@@ -591,6 +608,7 @@ namespace ExcelSupport.Services
                 RedmineColumnField.Tracker => issue.TrackerName ?? string.Empty,
                 RedmineColumnField.Status => issue.StatusName ?? string.Empty,
                 RedmineColumnField.Priority => issue.PriorityName ?? string.Empty,
+                RedmineColumnField.BugWeight => issue.BugWeight.HasValue ? (object)issue.BugWeight.Value : string.Empty,
                 RedmineColumnField.Module => issue.ModuleValue ?? string.Empty,
                 RedmineColumnField.PhaseFindBug => issue.PhaseFindBug ?? string.Empty,
                 RedmineColumnField.QaNo => issue.QaNo ?? string.Empty,

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -38,6 +39,7 @@ namespace ExcelSupport.Views
         private List<RedmineIssueItem> _baseIssues = new List<RedmineIssueItem>();
         private bool _hasAppliedDefaultTracker = false;
         private bool _isUpdatingGridFilters = false;
+        private bool _isBugTrackerActive = false;
 
         private sealed class FilterComboOption<T>
         {
@@ -257,10 +259,13 @@ namespace ExcelSupport.Views
                 int daysBack = (cboUpdatedRange.SelectedItem as FilterComboOption<int>)?.Value ?? 0;
                 string phaseFindBugVal = (cboPhaseFindBug.SelectedItem as FilterComboOption<string>)?.Value ?? string.Empty;
 
+                string trackerName = (selectedTracker != null && selectedTracker.Id > 0) ? (selectedTracker.Name ?? string.Empty) : string.Empty;
+                UpdateBugWeightVisibility(string.Equals(trackerName.Trim(), "Bug", StringComparison.OrdinalIgnoreCase));
+
                 var query = new RedmineIssueQuery
                 {
                     TrackerId = (selectedTracker != null && selectedTracker.Id > 0) ? selectedTracker.Id : (int?)null,
-                    TrackerName = (selectedTracker != null && selectedTracker.Id > 0) ? selectedTracker.Name : string.Empty,
+                    TrackerName = trackerName,
                     StatusFilter = selectedStatus,
                     VersionId = (selectedVersion != null && selectedVersion.Id > 0) ? selectedVersion.Id : (int?)null,
                     AssigneeId = (selectedAssignee != null && selectedAssignee.Id > 0) ? selectedAssignee.Id : (int?)null,
@@ -351,6 +356,17 @@ namespace ExcelSupport.Views
             txtFeedbackCount.Text = feedback.ToString();
             txtResolvedCount.Text = resolved.ToString();
             txtTotalOpenCount.Text = totalOpen.ToString();
+        }
+
+        private void UpdateBugWeightVisibility(bool isBugTracker)
+        {
+            _isBugTrackerActive = isBugTracker;
+            Visibility vis = isBugTracker ? Visibility.Visible : Visibility.Collapsed;
+            cardBugWeight.Visibility = vis;
+            colBugWeightSpacer.Width = isBugTracker ? new GridLength(10) : new GridLength(0);
+            colBugWeightCard.Width = isBugTracker ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+            colModuleBugWeight.Visibility = vis;
+            colIssueBugWeight.Visibility = vis;
         }
 
         private void SetBaseIssuesAndApplyFilters(List<RedmineIssueItem> issues, bool resetGridFilters = false)
@@ -464,13 +480,16 @@ namespace ExcelSupport.Views
             txtGridFilterCount.Text = _baseIssues.Count > 0 ? $"{filtered.Count} / {_baseIssues.Count}" : string.Empty;
 
             int confirmed = 0, feedback = 0, resolved = 0;
+            double totalBugWeight = 0;
             foreach (var item in filtered)
             {
                 if (string.Equals(item.StatusName, "Confirmed", StringComparison.OrdinalIgnoreCase)) confirmed++;
                 else if (string.Equals(item.StatusName, "Feedback", StringComparison.OrdinalIgnoreCase)) feedback++;
                 else if (string.Equals(item.StatusName, "Resolved", StringComparison.OrdinalIgnoreCase)) resolved++;
+                totalBugWeight += item.BugWeight ?? 0;
             }
             UpdateCounts(confirmed, feedback, resolved, filtered.Count);
+            txtTotalBugWeight.Text = totalBugWeight.ToString("0.##", CultureInfo.InvariantCulture);
 
             btnExportNewSheet.IsEnabled = filtered.Count > 0;
             btnSmartUpsert.IsEnabled = filtered.Count > 0;
@@ -719,16 +738,24 @@ namespace ExcelSupport.Views
                         _lastResult.TotalFeedbackCount,
                         _lastResult.TotalResolvedCount,
                         _lastResult.TotalOpenQaCount);
+                    if (_isBugTrackerActive)
+                    {
+                        summary += $", Bug Weight: {txtTotalBugWeight.Text}";
+                    }
                     WpfClipboard.SetText(summary);
                     txtFooterStatus.Text = LocalizationService.Get("Redmine_MsgCopied");
                 }
                 else
                 {
                     var sb = new StringBuilder();
-                    sb.AppendLine("Module\tConfirmed\tFeedback\tResolved\tTotal Open");
+                    sb.AppendLine(_isBugTrackerActive
+                        ? "Module\tConfirmed\tFeedback\tResolved\tTotal Open\tBug Weight"
+                        : "Module\tConfirmed\tFeedback\tResolved\tTotal Open");
                     foreach (var m in _lastResult.ModuleSummaries)
                     {
-                        sb.AppendLine($"{m.ModuleKeyword}\t{m.ConfirmedCount}\t{m.FeedbackCount}\t{m.ResolvedCount}\t{m.TotalOpenQaCount}");
+                        sb.AppendLine(_isBugTrackerActive
+                            ? $"{m.ModuleKeyword}\t{m.ConfirmedCount}\t{m.FeedbackCount}\t{m.ResolvedCount}\t{m.TotalOpenQaCount}\t{m.TotalBugWeightDisplay}"
+                            : $"{m.ModuleKeyword}\t{m.ConfirmedCount}\t{m.FeedbackCount}\t{m.ResolvedCount}\t{m.TotalOpenQaCount}");
                     }
                     WpfClipboard.SetText(sb.ToString().TrimEnd());
                     txtFooterStatus.Text = LocalizationService.Get("Redmine_MsgCopiedTable");

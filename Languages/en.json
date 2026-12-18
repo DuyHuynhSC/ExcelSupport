@@ -1767,6 +1767,8 @@
   "Redmine_OpContains": "Contains",
   "Redmine_OpNotContains": "Not contains",
   "Redmine_BtnClearGridFilter": "✖ Clear",
+  "Redmine_ColBugWeight": "Bug Weight",
+  "Redmine_TotalBugWeightLabel": "Total Bug Weight",
   "btnToggleWorkbookTabBar": "Workbook\nTab Bar",
   "btnToggleWorkbookTabBar_Tip": "Toggle Workbook Tab Bar",
   "btnToggleWorkbookTabBar_SuperTip": "Display open workbooks as horizontal Office-style tabs at the top or bottom of the worksheet.",

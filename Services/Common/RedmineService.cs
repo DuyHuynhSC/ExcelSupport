@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -30,6 +31,7 @@ namespace ExcelSupport.Services
         public const int PhaseFindBugCustomFieldId = 14;
         public const int BugFilterCustomFieldId = 27;
         public const string BugFilterCustomFieldValue = "0";
+        public const int BugWeightCustomFieldId = 9;
 
         private static readonly Dictionary<string, string> PhaseFindBugMap =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -732,6 +734,7 @@ namespace ExcelSupport.Services
                 }
 
                 multiResult.TotalOpenQaCount = multiResult.AllIssues.Count;
+                multiResult.TotalBugWeight = multiResult.AllIssues.Sum(i => i.BugWeight ?? 0);
                 multiResult.Success = true;
                 return multiResult;
             }
@@ -1051,6 +1054,7 @@ namespace ExcelSupport.Services
                         foreach (var item in filtered)
                         {
                             IncrementModuleSummaryCount(item.StatusName, summary);
+                            summary.TotalBugWeight += item.BugWeight ?? 0;
                         }
                         multiResult.ModuleSummaries.Add(summary);
                     }
@@ -1164,6 +1168,7 @@ namespace ExcelSupport.Services
 
                                 summary.Issues.Add(item);
                                 IncrementModuleSummaryCount(item.StatusName, summary);
+                                summary.TotalBugWeight += item.BugWeight ?? 0;
                                 if (!uniqueAllIssues.ContainsKey(item.Id))
                                 {
                                     uniqueAllIssues[item.Id] = item;
@@ -1270,6 +1275,7 @@ namespace ExcelSupport.Services
                 }
 
                 multiResult.TotalOpenQaCount = multiResult.AllIssues.Count;
+                multiResult.TotalBugWeight = multiResult.AllIssues.Sum(i => i.BugWeight ?? 0);
                 multiResult.Success = true;
                 return multiResult;
             }
@@ -1303,6 +1309,7 @@ namespace ExcelSupport.Services
             string qaNoVal = string.Empty;
             string phaseFindBugRaw = string.Empty;
             string bugCf27Raw = string.Empty;
+            string bugWeightRaw = string.Empty;
             var customFields = issueObj["custom_fields"] as JArray;
             if (customFields != null)
             {
@@ -1325,6 +1332,11 @@ namespace ExcelSupport.Services
                     else if (cfId == BugFilterCustomFieldId)
                     {
                         bugCf27Raw = cfVal;
+                    }
+                    else if (cfId == BugWeightCustomFieldId ||
+                             cfName.IndexOf("Bug Weight", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        bugWeightRaw = cfVal;
                     }
                     else if (string.IsNullOrEmpty(qaNoVal) &&
                              cfName.IndexOf("Q&A", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -1381,6 +1393,8 @@ namespace ExcelSupport.Services
                 PhaseFindBugRaw = phaseFindBugRaw,
                 PhaseFindBug = ResolvePhaseFindBugLabel(phaseFindBugRaw),
                 BugCf27Raw = bugCf27Raw,
+                BugWeightRaw = bugWeightRaw,
+                BugWeight = ParseBugWeight(bugWeightRaw),
                 QaNo = qaNoVal,
                 AssigneeName = assignee,
                 AuthorName = author,
@@ -1491,6 +1505,21 @@ namespace ExcelSupport.Services
             }
 
             return url;
+        }
+
+        private static double? ParseBugWeight(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+            string trimmed = raw!.Trim();
+            if (double.TryParse(trimmed, NumberStyles.Any, CultureInfo.InvariantCulture, out double val))
+            {
+                return val;
+            }
+            if (double.TryParse(trimmed, NumberStyles.Any, CultureInfo.CurrentCulture, out val))
+            {
+                return val;
+            }
+            return null;
         }
 
         private static bool IsBugTracker(string? trackerName) =>

@@ -408,7 +408,7 @@
             </Grid>
         </Border>
 
-        <!-- ROW 1: SUMMARY CARDS (Confirmed, Feedback, Resolved, Total Open) -->
+        <!-- ROW 1: SUMMARY CARDS (Confirmed, Feedback, Resolved, Total Open, Total Bug Weight) -->
         <Grid Grid.Row="1" Margin="0,0,0,10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
@@ -418,6 +418,8 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="10"/>
                 <ColumnDefinition Width="*"/>
+                <ColumnDefinition x:Name="colBugWeightSpacer" Width="0"/>
+                <ColumnDefinition x:Name="colBugWeightCard" Width="0"/>
             </Grid.ColumnDefinitions>
 
             <!-- Confirmed Card -->
@@ -485,6 +487,48 @@
                 <StackPanel>
                     <TextBlock Text="{loc:Loc Redmine_TotalOpenLabel}" FontWeight="SemiBold" FontSize="11.5"/>
                     <TextBlock x:Name="txtTotalOpenCount" Text="0" FontWeight="Bold" FontSize="24" Margin="0,2,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Total Bug Weight Card (Visible only when Tracker = Bug) -->
+            <Border x:Name="cardBugWeight" Grid.Column="8" CornerRadius="8" Padding="12,10" BorderThickness="1" Visibility="Collapsed">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="#F5F3FF"/>
+                        <Setter Property="BorderBrush" Value="#DDD6FE"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsDarkTheme, ElementName=RootRedmineDialog}" Value="True">
+                                <Setter Property="Background" Value="#2E1065"/>
+                                <Setter Property="BorderBrush" Value="#7C3AED"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <StackPanel>
+                    <TextBlock Text="{loc:Loc Redmine_TotalBugWeightLabel}" FontWeight="SemiBold" FontSize="11.5">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="#7C3AED"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsDarkTheme, ElementName=RootRedmineDialog}" Value="True">
+                                        <Setter Property="Foreground" Value="#C4B5FD"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock x:Name="txtTotalBugWeight" Text="0" FontWeight="Bold" FontSize="24" Margin="0,2,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="#6D28D9"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsDarkTheme, ElementName=RootRedmineDialog}" Value="True">
+                                        <Setter Property="Foreground" Value="#DDD6FE"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                 </StackPanel>
             </Border>
         </Grid>
@@ -595,6 +639,7 @@
                         <DataGridTextColumn Header="Resolved" Binding="{Binding ResolvedCount}" Width="88"/>
                         <DataGridTextColumn Header="{loc:Loc Redmine_ColOther}" Binding="{Binding OtherOpenCount}" Width="78"/>
                         <DataGridTextColumn Header="{loc:Loc Redmine_ColTotalOpen}" Binding="{Binding TotalOpenQaCount}" Width="96"/>
+                        <DataGridTextColumn x:Name="colModuleBugWeight" Header="{loc:Loc Redmine_ColBugWeight}" Binding="{Binding TotalBugWeightDisplay}" Width="88" Visibility="Collapsed"/>
                     </DataGrid.Columns>
                 </DataGrid>
             </Grid>
@@ -724,6 +769,7 @@
                         <DataGridTextColumn Header="{loc:Loc Redmine_ColTracker}" Binding="{Binding TrackerName}" Width="82"/>
                         <DataGridTextColumn Header="{loc:Loc Redmine_ColStatus}" Binding="{Binding StatusName}" Width="98"/>
                         <DataGridTextColumn Header="{loc:Loc Redmine_ColPriority}" Binding="{Binding PriorityName}" Width="78"/>
+                        <DataGridTextColumn x:Name="colIssueBugWeight" Header="{loc:Loc Redmine_ColBugWeight}" Binding="{Binding BugWeightDisplay}" Width="82" Visibility="Collapsed"/>
                         <DataGridTextColumn Header="{loc:Loc Redmine_ColModule}" Binding="{Binding ModuleValue}" Width="140"/>
                         <DataGridTextColumn Header="{loc:Loc Redmine_ColPhaseFindBug}" Binding="{Binding PhaseFindBug}" Width="125"/>
                         <DataGridTextColumn Header="{loc:Loc Redmine_ColSubject}" Binding="{Binding Subject}" Width="*"/>

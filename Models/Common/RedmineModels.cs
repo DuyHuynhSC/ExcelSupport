@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace ExcelSupport.Models
 {
@@ -82,6 +83,9 @@ namespace ExcelSupport.Models
         public string PhaseFindBugRaw { get; set; } = string.Empty;
         public string PhaseFindBug { get; set; } = string.Empty;
         public string BugCf27Raw { get; set; } = string.Empty;
+        public string BugWeightRaw { get; set; } = string.Empty;
+        public double? BugWeight { get; set; }
+        public string BugWeightDisplay => BugWeight.HasValue ? BugWeight.Value.ToString("0.##", CultureInfo.InvariantCulture) : string.Empty;
         public string QaNo { get; set; } = string.Empty;
         public string AssigneeName { get; set; } = string.Empty;
         public string AuthorName { get; set; } = string.Empty;
@@ -184,6 +188,8 @@ namespace ExcelSupport.Models
         public int ResolvedCount { get; set; }
         public int OtherOpenCount { get; set; }
         public int TotalOpenQaCount { get; set; }
+        public double TotalBugWeight { get; set; }
+        public string TotalBugWeightDisplay => TotalBugWeight.ToString("0.##", CultureInfo.InvariantCulture);
         public string RedmineFilterUrl { get; set; } = string.Empty;
         public List<RedmineIssueItem> Issues { get; set; } = new List<RedmineIssueItem>();
     }
@@ -206,6 +212,8 @@ namespace ExcelSupport.Models
         public int TotalResolvedCount { get; set; }
         public int TotalOtherOpenCount { get; set; }
         public int TotalOpenQaCount { get; set; }
+        public double TotalBugWeight { get; set; }
+        public string TotalBugWeightDisplay => TotalBugWeight.ToString("0.##", CultureInfo.InvariantCulture);
         public string PrimaryRedmineFilterUrl { get; set; } = string.Empty;
     }
 }

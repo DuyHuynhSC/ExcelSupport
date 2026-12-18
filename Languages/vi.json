@@ -1767,6 +1767,8 @@
   "Redmine_OpContains": "Chứa (Contains)",
   "Redmine_OpNotContains": "Không chứa (Not contains)",
   "Redmine_BtnClearGridFilter": "✖ Xóa lọc",
+  "Redmine_ColBugWeight": "Bug Weight",
+  "Redmine_TotalBugWeightLabel": "Tổng Bug Weight",
   "btnToggleWorkbookTabBar": "Thanh Tab\nWorkbook",
   "btnToggleWorkbookTabBar_Tip": "Bật/Tắt Thanh Tab Ngang Workbook",
   "btnToggleWorkbookTabBar_SuperTip": "Hiển thị các Workbook đang mở dưới dạng thanh Tab ngang giống Office Tab phía trên hoặc dưới bảng tính.",

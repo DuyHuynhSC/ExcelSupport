@@ -1767,6 +1767,8 @@
   "Redmine_OpContains": "含む (Contains)",
   "Redmine_OpNotContains": "含まない (Not contains)",
   "Redmine_BtnClearGridFilter": "✖ クリア",
+  "Redmine_ColBugWeight": "Bug Weight",
+  "Redmine_TotalBugWeightLabel": "Bug Weight 合計",
   "btnToggleWorkbookTabBar": "ブック\nタブバー",
   "btnToggleWorkbookTabBar_Tip": "ブックタブバーの表示切替",
   "btnToggleWorkbookTabBar_SuperTip": "開いているブックを Office Tab 風の横並びタブバーとして画面上部または下部に表示します。",
