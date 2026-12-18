@@ -148,6 +148,16 @@ namespace ExcelSupport.Services
                 };
             }
 
+            issues = issues.Where(i => !i.IsSplitClone).ToList();
+            if (issues.Count == 0)
+            {
+                return new RedmineUpsertResult
+                {
+                    Success = false,
+                    ErrorMessage = LocalizationService.Get("Redmine_MsgNoIssuesFound")
+                };
+            }
+
             options ??= new RedmineExcelExportOptions();
 
             bool prevScreenUpdating = true;
@@ -229,13 +239,22 @@ namespace ExcelSupport.Services
                 ApplyThinBorders(tableRange);
                 tableRange.VerticalAlignment = XlVAlign.xlVAlignCenter;
 
-                // Tô màu Status & Priority
+                // Tô màu Status, Priority & dòng tách từ Module dạng nối
                 int statusColIdx = columns.FindIndex(c => c.Field == RedmineColumnField.Status);
                 int priorityColIdx = columns.FindIndex(c => c.Field == RedmineColumnField.Priority);
+                int splitFillOle = ColorTranslator.ToOle(Color.FromArgb(254, 226, 226)); // #FEE2E2
+                int splitFontOle = ColorTranslator.ToOle(Color.FromArgb(185, 28, 28));   // #B91C1C
                 for (int r = 0; r < issues.Count; r++)
                 {
                     var issue = issues[r];
                     int excelRow = r + 2;
+
+                    if (issue.IsSplitClone)
+                    {
+                        ExcelRange splitRowRange = ws.Range[ws.Cells[excelRow, 1], ws.Cells[excelRow, colCount]];
+                        splitRowRange.Interior.Color = splitFillOle;
+                        splitRowRange.Font.Color = splitFontOle;
+                    }
 
                     if (statusColIdx >= 0)
                     {
@@ -326,6 +345,16 @@ namespace ExcelSupport.Services
             RedmineExcelExportOptions options)
         {
             if (issues == null || issues.Count == 0)
+            {
+                return new RedmineUpsertResult
+                {
+                    Success = false,
+                    ErrorMessage = LocalizationService.Get("Redmine_MsgNoIssuesFound")
+                };
+            }
+
+            issues = issues.Where(i => !i.IsSplitClone).ToList();
+            if (issues.Count == 0)
             {
                 return new RedmineUpsertResult
                 {
@@ -608,9 +637,11 @@ namespace ExcelSupport.Services
                 RedmineColumnField.Tracker => issue.TrackerName ?? string.Empty,
                 RedmineColumnField.Status => issue.StatusName ?? string.Empty,
                 RedmineColumnField.Priority => issue.PriorityName ?? string.Empty,
-                RedmineColumnField.BugWeight => issue.IsMultiModule
-                    ? (object)0d
-                    : (issue.BugWeight.HasValue ? (object)issue.BugWeight.Value : string.Empty),
+                RedmineColumnField.BugWeight => issue.IsSplitClone
+                    ? (object)1d
+                    : (issue.IsMultiModule
+                        ? (object)0d
+                        : (issue.BugWeight.HasValue ? (object)issue.BugWeight.Value : string.Empty)),
                 RedmineColumnField.Module => issue.ModuleValue ?? string.Empty,
                 RedmineColumnField.PhaseFindBug => issue.PhaseFindBug ?? string.Empty,
                 RedmineColumnField.QaNo => issue.QaNo ?? string.Empty,

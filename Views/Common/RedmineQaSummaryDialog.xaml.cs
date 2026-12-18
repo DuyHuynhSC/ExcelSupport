@@ -479,31 +479,22 @@ namespace ExcelSupport.Views
             txtEmptyResult.Visibility = filtered.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             txtGridFilterCount.Text = _baseIssues.Count > 0 ? $"{filtered.Count} / {_baseIssues.Count}" : string.Empty;
 
+            var statusSource = filtered.Where(i => !i.IsSplitClone).ToList();
+            if (statusSource.Count == 0 && filtered.Count > 0)
+            {
+                statusSource = filtered;
+            }
+
             int confirmed = 0, feedback = 0, resolved = 0;
-            foreach (var item in filtered)
+            foreach (var item in statusSource)
             {
                 if (string.Equals(item.StatusName, "Confirmed", StringComparison.OrdinalIgnoreCase)) confirmed++;
                 else if (string.Equals(item.StatusName, "Feedback", StringComparison.OrdinalIgnoreCase)) feedback++;
                 else if (string.Equals(item.StatusName, "Resolved", StringComparison.OrdinalIgnoreCase)) resolved++;
             }
-            UpdateCounts(confirmed, feedback, resolved, filtered.Count);
+            UpdateCounts(confirmed, feedback, resolved, statusSource.Count);
 
-            double totalBugWeight;
-            if (dgModuleSummaries.SelectedItem is RedmineModuleSummaryItem ||
-                (_lastResult != null && _lastResult.ModuleSummaries.Count == 1))
-            {
-                totalBugWeight = filtered.Sum(i => i.IsMultiModule ? 1d : (i.BugWeight ?? 0d));
-            }
-            else if (_lastResult != null && _lastResult.ModuleSummaries.Count > 1)
-            {
-                var filteredIds = new HashSet<int>(filtered.Select(i => i.Id));
-                totalBugWeight = _lastResult.ModuleSummaries.Sum(m =>
-                    m.Issues.Where(i => filteredIds.Contains(i.Id)).Sum(i => i.IsMultiModule ? 1d : (i.BugWeight ?? 0d)));
-            }
-            else
-            {
-                totalBugWeight = filtered.Sum(i => i.EffectiveBugWeight);
-            }
+            double totalBugWeight = filtered.Sum(i => i.EffectiveBugWeight);
             txtTotalBugWeight.Text = totalBugWeight.ToString("0.##", CultureInfo.InvariantCulture);
 
             btnExportNewSheet.IsEnabled = filtered.Count > 0;

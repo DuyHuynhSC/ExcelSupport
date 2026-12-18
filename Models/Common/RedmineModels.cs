@@ -87,10 +87,13 @@ namespace ExcelSupport.Models
         public double? BugWeight { get; set; }
         public List<string> SplitModules { get; set; } = new List<string>();
         public bool IsMultiModule { get; set; }
-        public double EffectiveBugWeight => IsMultiModule ? 0d : (BugWeight ?? 0d);
-        public string BugWeightDisplay => IsMultiModule
-            ? "0"
-            : (BugWeight.HasValue ? BugWeight.Value.ToString("0.##", CultureInfo.InvariantCulture) : string.Empty);
+        public bool IsSplitClone { get; set; }
+        public double EffectiveBugWeight => IsSplitClone ? 1d : (IsMultiModule ? 0d : (BugWeight ?? 0d));
+        public string BugWeightDisplay => IsSplitClone
+            ? "1"
+            : (IsMultiModule
+                ? "0"
+                : (BugWeight.HasValue ? BugWeight.Value.ToString("0.##", CultureInfo.InvariantCulture) : string.Empty));
         public string QaNo { get; set; } = string.Empty;
         public string AssigneeName { get; set; } = string.Empty;
         public string AuthorName { get; set; } = string.Empty;
@@ -102,6 +105,39 @@ namespace ExcelSupport.Models
         public string UpdatedOnDisplay => UpdatedOn?.ToString("yyyy-MM-dd HH:mm") ?? string.Empty;
         public string CreatedOnDisplay => CreatedOn?.ToString("yyyy-MM-dd HH:mm") ?? string.Empty;
         public string DueDateDisplay => DueDate?.ToString("yyyy-MM-dd") ?? string.Empty;
+
+        public RedmineIssueItem CloneForSplitModule(string singleModule)
+        {
+            return new RedmineIssueItem
+            {
+                Id = Id,
+                TrackerName = TrackerName,
+                StatusName = StatusName,
+                IsClosed = IsClosed,
+                PriorityName = PriorityName,
+                VersionName = VersionName,
+                CategoryName = CategoryName,
+                DoneRatio = DoneRatio,
+                Subject = Subject,
+                Description = Description,
+                ModuleValue = singleModule,
+                SplitModules = new List<string> { singleModule },
+                IsMultiModule = false,
+                IsSplitClone = true,
+                PhaseFindBugRaw = PhaseFindBugRaw,
+                PhaseFindBug = PhaseFindBug,
+                BugCf27Raw = BugCf27Raw,
+                BugWeightRaw = "1",
+                BugWeight = 1d,
+                QaNo = QaNo,
+                AssigneeName = AssigneeName,
+                AuthorName = AuthorName,
+                CreatedOn = CreatedOn,
+                DueDate = DueDate,
+                UpdatedOn = UpdatedOn,
+                IssueUrl = IssueUrl
+            };
+        }
     }
 
     public class RedmineLookupItem

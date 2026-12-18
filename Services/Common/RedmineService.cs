@@ -713,8 +713,11 @@ namespace ExcelSupport.Services
                     multiResult.ProjectName = projectId;
                 }
 
+                int totalOriginalCount = 0;
                 foreach (var item in multiResult.AllIssues)
                 {
+                    if (item.IsSplitClone) continue;
+                    totalOriginalCount++;
                     if (string.Equals(item.StatusName, "Confirmed", StringComparison.OrdinalIgnoreCase))
                     {
                         multiResult.TotalConfirmedCount++;
@@ -733,10 +736,8 @@ namespace ExcelSupport.Services
                     }
                 }
 
-                multiResult.TotalOpenQaCount = multiResult.AllIssues.Count;
-                multiResult.TotalBugWeight = multiResult.ModuleSummaries.Count > 0
-                    ? multiResult.ModuleSummaries.Sum(m => m.TotalBugWeight)
-                    : multiResult.AllIssues.Sum(i => i.EffectiveBugWeight);
+                multiResult.TotalOpenQaCount = totalOriginalCount;
+                multiResult.TotalBugWeight = multiResult.AllIssues.Sum(i => i.EffectiveBugWeight);
                 multiResult.Success = true;
                 return multiResult;
             }
@@ -1043,27 +1044,24 @@ namespace ExcelSupport.Services
                         filtered.Add(item);
                     }
 
-                    multiResult.AllIssues = filtered;
+                    var expanded = ExpandMultiModuleBugItems(filtered, keywordList, filterBugCf27);
+                    multiResult.AllIssues = expanded;
                     if (!string.IsNullOrEmpty(singleKw))
                     {
                         var summary = new RedmineModuleSummaryItem
                         {
                             ModuleKeyword = singleKw,
-                            TotalOpenQaCount = filtered.Count,
+                            TotalOpenQaCount = expanded.Count(i => !i.IsSplitClone),
                             RedmineFilterUrl = multiResult.PrimaryRedmineFilterUrl,
-                            Issues = filtered
+                            Issues = expanded,
+                            HasMultiModuleBonus = expanded.Any(i => i.IsSplitClone),
+                            TotalBugWeight = expanded.Sum(i => i.EffectiveBugWeight)
                         };
-                        foreach (var item in filtered)
+                        foreach (var item in expanded)
                         {
-                            IncrementModuleSummaryCount(item.StatusName, summary);
-                            if (item.IsMultiModule)
+                            if (!item.IsSplitClone)
                             {
-                                summary.TotalBugWeight += 1d;
-                                summary.HasMultiModuleBonus = true;
-                            }
-                            else
-                            {
-                                summary.TotalBugWeight += item.BugWeight ?? 0d;
+                                IncrementModuleSummaryCount(item.StatusName, summary);
                             }
                         }
                         multiResult.ModuleSummaries.Add(summary);
@@ -1158,7 +1156,8 @@ namespace ExcelSupport.Services
                             allMatched.Add(item);
                         }
 
-                        var uniqueAllIssues = new Dictionary<int, RedmineIssueItem>();
+                        var expandedAll = ExpandMultiModuleBugItems(allMatched, keywordList, filterBugCf27);
+                        var uniqueAllIssues = new Dictionary<string, RedmineIssueItem>(StringComparer.OrdinalIgnoreCase);
                         foreach (var kw in keywordList)
                         {
                             var summary = new RedmineModuleSummaryItem
@@ -1169,7 +1168,8 @@ namespace ExcelSupport.Services
                                     query.StatusFilter, query.VersionId, query.AssigneeId, query.UpdatedSince, phaseVal, filterBugCf27)
                             };
 
-                            foreach (var item in allMatched)
+                            int originalCount = 0;
+                            foreach (var item in expandedAll)
                             {
                                 if (!IsModuleMatch(item, kw))
                                 {
@@ -1177,29 +1177,34 @@ namespace ExcelSupport.Services
                                 }
 
                                 summary.Issues.Add(item);
-                                IncrementModuleSummaryCount(item.StatusName, summary);
-                                if (item.IsMultiModule)
+                                if (!item.IsSplitClone)
                                 {
-                                    summary.TotalBugWeight += 1d;
-                                    summary.HasMultiModuleBonus = true;
+                                    IncrementModuleSummaryCount(item.StatusName, summary);
+                                    originalCount++;
                                 }
                                 else
                                 {
-                                    summary.TotalBugWeight += item.BugWeight ?? 0d;
+                                    summary.HasMultiModuleBonus = true;
                                 }
-                                if (!uniqueAllIssues.ContainsKey(item.Id))
+
+                                summary.TotalBugWeight += item.EffectiveBugWeight;
+
+                                string uniqKey = $"{item.Id}|{item.IsSplitClone}|{(item.IsSplitClone ? item.ModuleValue : string.Empty)}";
+                                if (!uniqueAllIssues.ContainsKey(uniqKey))
                                 {
-                                    uniqueAllIssues[item.Id] = item;
+                                    uniqueAllIssues[uniqKey] = item;
                                 }
                             }
 
-                            summary.TotalOpenQaCount = summary.Issues.Count;
+                            summary.TotalOpenQaCount = originalCount;
                             multiResult.ModuleSummaries.Add(summary);
                         }
 
                         multiResult.AllIssues = uniqueAllIssues.Values
                             .OrderByDescending(i => i.UpdatedOn ?? DateTime.MinValue)
                             .ThenByDescending(i => i.Id)
+                            .ThenBy(i => i.IsSplitClone)
+                            .ThenBy(i => i.ModuleValue, StringComparer.OrdinalIgnoreCase)
                             .ToList();
                     }
                     else
@@ -1238,7 +1243,7 @@ namespace ExcelSupport.Services
                             return multiResult;
                         }
 
-                        var uniqueAllIssues = new Dictionary<int, RedmineIssueItem>();
+                        var uniqueAllIssues = new Dictionary<string, RedmineIssueItem>(StringComparer.OrdinalIgnoreCase);
                         foreach (var sub in perModuleResults)
                         {
                             if (string.IsNullOrEmpty(multiResult.ProjectName) && !string.IsNullOrEmpty(sub.ProjectName))
@@ -1253,9 +1258,10 @@ namespace ExcelSupport.Services
 
                             foreach (var item in sub.AllIssues)
                             {
-                                if (!uniqueAllIssues.ContainsKey(item.Id))
+                                string uniqKey = $"{item.Id}|{item.IsSplitClone}|{(item.IsSplitClone ? item.ModuleValue : string.Empty)}";
+                                if (!uniqueAllIssues.ContainsKey(uniqKey))
                                 {
-                                    uniqueAllIssues[item.Id] = item;
+                                    uniqueAllIssues[uniqKey] = item;
                                 }
                             }
                         }
@@ -1263,6 +1269,8 @@ namespace ExcelSupport.Services
                         multiResult.AllIssues = uniqueAllIssues.Values
                             .OrderByDescending(i => i.UpdatedOn ?? DateTime.MinValue)
                             .ThenByDescending(i => i.Id)
+                            .ThenBy(i => i.IsSplitClone)
+                            .ThenBy(i => i.ModuleValue, StringComparer.OrdinalIgnoreCase)
                             .ToList();
                     }
                 }
@@ -1272,8 +1280,11 @@ namespace ExcelSupport.Services
                     multiResult.ProjectName = projectId;
                 }
 
+                int totalOriginalCount = 0;
                 foreach (var item in multiResult.AllIssues)
                 {
+                    if (item.IsSplitClone) continue;
+                    totalOriginalCount++;
                     if (string.Equals(item.StatusName, "Confirmed", StringComparison.OrdinalIgnoreCase))
                     {
                         multiResult.TotalConfirmedCount++;
@@ -1292,10 +1303,8 @@ namespace ExcelSupport.Services
                     }
                 }
 
-                multiResult.TotalOpenQaCount = multiResult.AllIssues.Count;
-                multiResult.TotalBugWeight = multiResult.ModuleSummaries.Count > 0
-                    ? multiResult.ModuleSummaries.Sum(m => m.TotalBugWeight)
-                    : multiResult.AllIssues.Sum(i => i.EffectiveBugWeight);
+                multiResult.TotalOpenQaCount = totalOriginalCount;
+                multiResult.TotalBugWeight = multiResult.AllIssues.Sum(i => i.EffectiveBugWeight);
                 multiResult.Success = true;
                 return multiResult;
             }
@@ -1529,6 +1538,32 @@ namespace ExcelSupport.Services
             }
 
             return url;
+        }
+
+        private static List<RedmineIssueItem> ExpandMultiModuleBugItems(
+            List<RedmineIssueItem> items,
+            List<string> keywordList,
+            bool isBugTracker)
+        {
+            if (!isBugTracker || items.Count == 0) return items;
+
+            var expanded = new List<RedmineIssueItem>(items.Count);
+            foreach (var item in items)
+            {
+                expanded.Add(item);
+                if (!item.IsMultiModule || item.SplitModules.Count == 0) continue;
+
+                foreach (var mod in item.SplitModules)
+                {
+                    bool matchesAnyKeyword = keywordList.Count == 0 ||
+                                             keywordList.Any(kw => mod.IndexOf(kw, StringComparison.OrdinalIgnoreCase) >= 0);
+                    if (matchesAnyKeyword)
+                    {
+                        expanded.Add(item.CloneForSplitModule(mod));
+                    }
+                }
+            }
+            return expanded;
         }
 
         private static readonly char[] ModuleSeparators = new[] { ',', ';', '，', '、' };

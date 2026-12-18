@@ -629,6 +629,20 @@
                                     <Setter Property="Background" Value="#1E293B"/>
                                     <Setter Property="Foreground" Value="#F8FAFC"/>
                                 </DataTrigger>
+                                <DataTrigger Binding="{Binding IsSplitClone}" Value="True">
+                                    <Setter Property="Background" Value="#FEF2F2"/>
+                                    <Setter Property="Foreground" Value="#DC2626"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                </DataTrigger>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsSplitClone}" Value="True"/>
+                                        <Condition Binding="{Binding IsDarkTheme, ElementName=RootRedmineDialog}" Value="True"/>
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Background" Value="#450A0A"/>
+                                    <Setter Property="Foreground" Value="#FCA5A5"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                </MultiDataTrigger>
                             </Style.Triggers>
                         </Style>
                     </DataGrid.RowStyle>
@@ -781,6 +795,20 @@
                                     <Setter Property="Background" Value="#1E293B"/>
                                     <Setter Property="Foreground" Value="#F8FAFC"/>
                                 </DataTrigger>
+                                <DataTrigger Binding="{Binding IsSplitClone}" Value="True">
+                                    <Setter Property="Background" Value="#FEF2F2"/>
+                                    <Setter Property="Foreground" Value="#DC2626"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                </DataTrigger>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsSplitClone}" Value="True"/>
+                                        <Condition Binding="{Binding IsDarkTheme, ElementName=RootRedmineDialog}" Value="True"/>
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Background" Value="#450A0A"/>
+                                    <Setter Property="Foreground" Value="#FCA5A5"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                </MultiDataTrigger>
                             </Style.Triggers>
                         </Style>
                     </DataGrid.RowStyle>
