@@ -1556,7 +1556,7 @@ namespace ExcelSupport.Services
                 foreach (var mod in item.SplitModules)
                 {
                     bool matchesAnyKeyword = keywordList.Count == 0 ||
-                                             keywordList.Any(kw => mod.IndexOf(kw, StringComparison.OrdinalIgnoreCase) >= 0);
+                                             keywordList.Any(kw => IsModuleTokenMatch(mod, kw));
                     if (matchesAnyKeyword)
                     {
                         expanded.Add(item.CloneForSplitModule(mod));
@@ -1566,7 +1566,7 @@ namespace ExcelSupport.Services
             return expanded;
         }
 
-        private static readonly char[] ModuleSeparators = new[] { ',', ';', '，', '、' };
+        private static readonly char[] ModuleSeparators = new[] { ',', ';', '，', '、', '\r', '\n' };
 
         public static List<string> SplitModuleNames(string? moduleValue, out bool isMultiModule)
         {
@@ -1593,14 +1593,43 @@ namespace ExcelSupport.Services
             return list;
         }
 
+        public static bool IsModuleTokenMatch(string? moduleToken, string? keyword)
+        {
+            string mod = moduleToken?.Trim() ?? string.Empty;
+            string kw = keyword?.Trim() ?? string.Empty;
+            if (string.IsNullOrEmpty(mod) || string.IsNullOrEmpty(kw)) return false;
+
+            if (string.Equals(mod, kw, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (mod.Length > kw.Length &&
+                mod.StartsWith(kw, StringComparison.OrdinalIgnoreCase) &&
+                !char.IsLetterOrDigit(mod[kw.Length]))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
         public static bool IsModuleMatch(RedmineIssueItem item, string keyword)
         {
             if (string.IsNullOrWhiteSpace(keyword)) return true;
-            if (item.SplitModules != null && item.SplitModules.Count > 0)
+
+            if (item.IsSplitClone)
             {
-                return item.SplitModules.Any(m => m.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0);
+                return IsModuleTokenMatch(item.ModuleValue, keyword);
             }
-            return item.ModuleValue.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0;
+
+            if (item.IsMultiModule && item.SplitModules != null && item.SplitModules.Count > 0)
+            {
+                return item.SplitModules.Any(m => IsModuleTokenMatch(m, keyword));
+            }
+
+            return IsModuleTokenMatch(item.ModuleValue, keyword) ||
+                   item.ModuleValue.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private static double? ParseBugWeight(string? raw)
