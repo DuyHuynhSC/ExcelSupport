@@ -734,7 +734,9 @@ namespace ExcelSupport.Services
                 }
 
                 multiResult.TotalOpenQaCount = multiResult.AllIssues.Count;
-                multiResult.TotalBugWeight = multiResult.AllIssues.Sum(i => i.BugWeight ?? 0);
+                multiResult.TotalBugWeight = multiResult.ModuleSummaries.Count > 0
+                    ? multiResult.ModuleSummaries.Sum(m => m.TotalBugWeight)
+                    : multiResult.AllIssues.Sum(i => i.EffectiveBugWeight);
                 multiResult.Success = true;
                 return multiResult;
             }
@@ -1022,7 +1024,7 @@ namespace ExcelSupport.Services
                         }
 
                         if (!string.IsNullOrEmpty(singleKw) &&
-                            item.ModuleValue.IndexOf(singleKw, StringComparison.OrdinalIgnoreCase) < 0)
+                            !IsModuleMatch(item, singleKw))
                         {
                             continue;
                         }
@@ -1054,7 +1056,15 @@ namespace ExcelSupport.Services
                         foreach (var item in filtered)
                         {
                             IncrementModuleSummaryCount(item.StatusName, summary);
-                            summary.TotalBugWeight += item.BugWeight ?? 0;
+                            if (item.IsMultiModule)
+                            {
+                                summary.TotalBugWeight += 1d;
+                                summary.HasMultiModuleBonus = true;
+                            }
+                            else
+                            {
+                                summary.TotalBugWeight += item.BugWeight ?? 0d;
+                            }
                         }
                         multiResult.ModuleSummaries.Add(summary);
                     }
@@ -1161,14 +1171,22 @@ namespace ExcelSupport.Services
 
                             foreach (var item in allMatched)
                             {
-                                if (item.ModuleValue.IndexOf(kw, StringComparison.OrdinalIgnoreCase) < 0)
+                                if (!IsModuleMatch(item, kw))
                                 {
                                     continue;
                                 }
 
                                 summary.Issues.Add(item);
                                 IncrementModuleSummaryCount(item.StatusName, summary);
-                                summary.TotalBugWeight += item.BugWeight ?? 0;
+                                if (item.IsMultiModule)
+                                {
+                                    summary.TotalBugWeight += 1d;
+                                    summary.HasMultiModuleBonus = true;
+                                }
+                                else
+                                {
+                                    summary.TotalBugWeight += item.BugWeight ?? 0d;
+                                }
                                 if (!uniqueAllIssues.ContainsKey(item.Id))
                                 {
                                     uniqueAllIssues[item.Id] = item;
@@ -1275,7 +1293,9 @@ namespace ExcelSupport.Services
                 }
 
                 multiResult.TotalOpenQaCount = multiResult.AllIssues.Count;
-                multiResult.TotalBugWeight = multiResult.AllIssues.Sum(i => i.BugWeight ?? 0);
+                multiResult.TotalBugWeight = multiResult.ModuleSummaries.Count > 0
+                    ? multiResult.ModuleSummaries.Sum(m => m.TotalBugWeight)
+                    : multiResult.AllIssues.Sum(i => i.EffectiveBugWeight);
                 multiResult.Success = true;
                 return multiResult;
             }
@@ -1377,6 +1397,8 @@ namespace ExcelSupport.Services
                 dueDate = parsedDue;
             }
 
+            var splitModules = SplitModuleNames(moduleVal, out bool isMultiModule);
+
             item = new RedmineIssueItem
             {
                 Id = issueId,
@@ -1390,6 +1412,8 @@ namespace ExcelSupport.Services
                 Subject = subject,
                 Description = description,
                 ModuleValue = moduleVal,
+                SplitModules = splitModules,
+                IsMultiModule = isMultiModule,
                 PhaseFindBugRaw = phaseFindBugRaw,
                 PhaseFindBug = ResolvePhaseFindBugLabel(phaseFindBugRaw),
                 BugCf27Raw = bugCf27Raw,
@@ -1505,6 +1529,43 @@ namespace ExcelSupport.Services
             }
 
             return url;
+        }
+
+        private static readonly char[] ModuleSeparators = new[] { ',', ';', '，', '、' };
+
+        public static List<string> SplitModuleNames(string? moduleValue, out bool isMultiModule)
+        {
+            isMultiModule = false;
+            var list = new List<string>();
+            if (string.IsNullOrWhiteSpace(moduleValue)) return list;
+
+            var rawParts = moduleValue!.Split(ModuleSeparators, StringSplitOptions.RemoveEmptyEntries);
+            int nonEmptyCount = 0;
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var part in rawParts)
+            {
+                string trimmed = part.Trim();
+                if (string.IsNullOrWhiteSpace(trimmed)) continue;
+                nonEmptyCount++;
+                if (seen.Add(trimmed))
+                {
+                    list.Add(trimmed);
+                }
+            }
+
+            isMultiModule = nonEmptyCount > 1;
+            return list;
+        }
+
+        public static bool IsModuleMatch(RedmineIssueItem item, string keyword)
+        {
+            if (string.IsNullOrWhiteSpace(keyword)) return true;
+            if (item.SplitModules != null && item.SplitModules.Count > 0)
+            {
+                return item.SplitModules.Any(m => m.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0);
+            }
+            return item.ModuleValue.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private static double? ParseBugWeight(string? raw)

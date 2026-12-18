@@ -639,7 +639,27 @@
                         <DataGridTextColumn Header="Resolved" Binding="{Binding ResolvedCount}" Width="88"/>
                         <DataGridTextColumn Header="{loc:Loc Redmine_ColOther}" Binding="{Binding OtherOpenCount}" Width="78"/>
                         <DataGridTextColumn Header="{loc:Loc Redmine_ColTotalOpen}" Binding="{Binding TotalOpenQaCount}" Width="96"/>
-                        <DataGridTextColumn x:Name="colModuleBugWeight" Header="{loc:Loc Redmine_ColBugWeight}" Binding="{Binding TotalBugWeightDisplay}" Width="88" Visibility="Collapsed"/>
+                        <DataGridTextColumn x:Name="colModuleBugWeight" Header="{loc:Loc Redmine_ColBugWeight}" Binding="{Binding TotalBugWeightDisplay}" Width="88" Visibility="Collapsed">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasMultiModuleBonus}" Value="True">
+                                            <Setter Property="Foreground" Value="#DC2626"/>
+                                            <Setter Property="FontWeight" Value="Bold"/>
+                                        </DataTrigger>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding HasMultiModuleBonus}" Value="True"/>
+                                                <Condition Binding="{Binding IsDarkTheme, ElementName=RootRedmineDialog}" Value="True"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Foreground" Value="#F87171"/>
+                                            <Setter Property="FontWeight" Value="Bold"/>
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
                     </DataGrid.Columns>
                 </DataGrid>
             </Grid>

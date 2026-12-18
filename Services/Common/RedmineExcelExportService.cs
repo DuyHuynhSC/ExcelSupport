@@ -608,7 +608,9 @@ namespace ExcelSupport.Services
                 RedmineColumnField.Tracker => issue.TrackerName ?? string.Empty,
                 RedmineColumnField.Status => issue.StatusName ?? string.Empty,
                 RedmineColumnField.Priority => issue.PriorityName ?? string.Empty,
-                RedmineColumnField.BugWeight => issue.BugWeight.HasValue ? (object)issue.BugWeight.Value : string.Empty,
+                RedmineColumnField.BugWeight => issue.IsMultiModule
+                    ? (object)0d
+                    : (issue.BugWeight.HasValue ? (object)issue.BugWeight.Value : string.Empty),
                 RedmineColumnField.Module => issue.ModuleValue ?? string.Empty,
                 RedmineColumnField.PhaseFindBug => issue.PhaseFindBug ?? string.Empty,
                 RedmineColumnField.QaNo => issue.QaNo ?? string.Empty,
