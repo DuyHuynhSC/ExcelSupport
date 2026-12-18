@@ -180,19 +180,23 @@
 
                 <Grid.ContextMenu>
                     <ContextMenu Style="{StaticResource ThemedContextMenuStyle}">
-                        <MenuItem Style="{StaticResource ThemedMenuItemStyle}" Header="{loc:Loc Nav_CopyWorkbookName}"
+                        <MenuItem Style="{StaticResource ThemedMenuItemStyle}" Header="{loc:Loc Nav_Ctx_CopyName}"
                                   Command="{Binding CopyNameCommand}"/>
-                        <MenuItem Style="{StaticResource ThemedMenuItemStyle}" Header="{loc:Loc Nav_CopyFilePath}"
+                        <MenuItem Style="{StaticResource ThemedMenuItemStyle}" Header="{loc:Loc Nav_Ctx_CopyPath}"
                                   Command="{Binding CopyPathCommand}"/>
                         <Separator Margin="4,2"/>
-                        <MenuItem Style="{StaticResource ThemedMenuItemStyle}" Header="{loc:Loc Nav_CreateToc}"
+                        <MenuItem Style="{StaticResource ThemedMenuItemStyle}" Header="{loc:Loc Nav_Ctx_CreateTOC}"
                                   Command="{Binding CreateTocCommand}"/>
-                        <MenuItem Style="{StaticResource ThemedMenuItemStyle}" Header="{loc:Loc Nav_SheetTools}"
-                                  Command="{Binding OpenToolsDialogCommand}"/>
-                        <MenuItem Style="{StaticResource ThemedMenuItemStyle}" Header="{loc:Loc Nav_CompareWorkbook}"
+                        <MenuItem Style="{StaticResource ThemedMenuItemStyle}" Header="{loc:Loc Nav_Ctx_Split}"
+                                  Command="{Binding SplitWorkbookCommand}"/>
+                        <MenuItem Style="{StaticResource ThemedMenuItemStyle}" Header="{loc:Loc Nav_Ctx_Merge}"
+                                  Command="{Binding MergeSheetsCommand}"/>
+                        <MenuItem Style="{StaticResource ThemedMenuItemStyle}" Header="{loc:Loc Nav_Ctx_BatchRename}"
+                                  Command="{Binding BatchRenameCommand}"/>
+                        <MenuItem Style="{StaticResource ThemedMenuItemStyle}" Header="{loc:Loc Nav_Ctx_Compare}"
                                   Command="{Binding CompareWorkbookCommand}"/>
                         <Separator Margin="4,2"/>
-                        <MenuItem Style="{StaticResource ThemedMenuItemStyle}" Header="{loc:Loc Nav_CloseWorkbook}"
+                        <MenuItem Style="{StaticResource ThemedMenuItemStyle}" Header="{loc:Loc Nav_Ctx_CloseWb}"
                                   Command="{Binding CloseWorkbookCommand}"/>
                         <MenuItem Style="{StaticResource ThemedMenuItemStyle}" Header="{loc:Loc TabBar_CloseOthers}"
                                   Command="{Binding CloseOtherWorkbooksCommand}"/>
